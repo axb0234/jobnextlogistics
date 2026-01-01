@@ -1,0 +1,414 @@
+<!DOCTYPE HTML>
+<html lang="en">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <title>JobNext Logistics: Stock Report</title>
+    <link rel="stylesheet" type="text/css" href="styles/bootstrap.css">
+    <link rel="stylesheet" type="text/css" href="styles/style.css">
+    <link href="https://fonts.googleapis.com/css?family=Poppins:300,400,500,600,700,800,900|Roboto:300,300i,400,400i,500,500i,700,700i,900,900i&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="fonts/css/fontawesome-all.min.css">
+    <link rel="manifest" href="_manifest.json" data-pwa-version="set_in_manifest_and_pwa_js">
+    <link rel="apple-touch-icon" sizes="180x180" href="app/icons/icon-192x192.png">
+    <link rel="stylesheet" href="lib/jquery.mobile-1.4.5/jquery.mobile-1.4.5.min.css">
+    <script src="lib/jquery/jquery-1.12.4.min.js"></script>
+    <script src="lib/jquery.mobile-1.4.5/jquery.mobile-1.4.5.min.js"></script>
+    <style>
+        /* Custom styles for Stock Report Form */
+        .form-section {
+            background-color: #fff;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: 14px;
+            color: #333;
+        }
+
+        .form-control-custom {
+            width: 100%;
+            padding: 12px 15px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 14px;
+            background-color: #fff;
+            transition: border-color 0.15s ease-in-out;
+            height: 46px;
+            box-sizing: border-box;
+        }
+
+        .form-control-custom:focus {
+            border-color: #007bff;
+            outline: none;
+            box-shadow: 0 0 0 0.2rem rgba(0,123,255,.25);
+        }
+
+        .form-row {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .form-col {
+            flex: 1;
+        }
+
+        .form-col-full {
+            width: 100%;
+        }
+
+        .multi-select-wrapper {
+            position: relative;
+        }
+
+        .multi-select-display {
+            padding: 12px 15px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            height: 46px;
+            cursor: pointer;
+            background-color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-sizing: border-box;
+        }
+
+        .multi-select-display:after {
+            content: '▼';
+            font-size: 12px;
+            color: #6c757d;
+        }
+
+        .multi-select-dropdown {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: white;
+            border: 1px solid #ced4da;
+            border-top: none;
+            border-radius: 0 0 4px 4px;
+            max-height: 250px;
+            overflow-y: auto;
+            z-index: 1000;
+            display: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .multi-select-dropdown.show {
+            display: block;
+        }
+
+        .multi-select-option {
+            padding: 12px 15px;
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .multi-select-option:hover {
+            background-color: #f8f9fa;
+        }
+
+        .multi-select-option:last-child {
+            border-bottom: none;
+        }
+
+        .multi-select-option input[type="checkbox"] {
+            margin-right: 10px;
+            width: 18px;
+            height: 18px;
+        }
+
+        .multi-select-option label {
+            margin: 0;
+            cursor: pointer;
+            flex: 1;
+        }
+
+        .btn-view-report {
+            background-color: #1e90ff !important;
+            color: white !important;
+            padding: 14px 30px;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 20px;
+            transition: background-color 0.3s ease;
+        }
+
+        .btn-view-report:hover {
+            background-color: #1873cc !important;
+        }
+
+        .btn-view-report:active {
+            background-color: #145ba3 !important;
+        }
+
+        .filter-section {
+            border-top: 2px solid #e9ecef;
+            padding-top: 20px;
+            margin-top: 20px;
+        }
+
+        .filter-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #495057;
+        }
+
+        .material-checkbox-wrapper {
+            margin-bottom: 15px;
+        }
+
+        .material-checkbox-label {
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+            padding: 10px;
+            border-radius: 4px;
+            transition: background-color 0.2s;
+        }
+
+        .material-checkbox-label:hover {
+            background-color: #f8f9fa;
+        }
+
+        .material-checkbox-label input[type="checkbox"] {
+            margin-right: 10px;
+            width: 18px;
+            height: 18px;
+        }
+
+        /* Loading indicator */
+        .loading-indicator {
+            text-align: center;
+            padding: 20px;
+            color: #6c757d;
+        }
+
+        /* Ensure consistent select styling */
+        select.form-control-custom {
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23333' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 15px center;
+            padding-right: 40px;
+        }
+
+        /* Page content adjustments */
+        .content {
+            padding-bottom: 100px;
+        }
+
+        .page-title-small {
+            margin-bottom: 15px;
+        }
+
+        /* Header card adjustments */
+        .header-card {
+            margin-bottom: 20px;
+        }
+
+        /* Toast styling improvements */
+        .toast {
+            font-size: 14px;
+        }
+
+        /* Form responsiveness */
+        @media (max-width: 576px) {
+            .form-row {
+                flex-direction: column;
+                gap: 0;
+            }
+            
+            .form-col {
+                margin-bottom: 20px;
+            }
+        }
+    </style>
+</head>
+
+<body class="theme-light">
+    <div id="page">
+        <div class="spinner overlay" id="spinner">
+            <div class="d-flex justify-content-center">
+                <span class="spinner-border text-primary" role="status" aria-hidden="true"></span>
+            </div>
+        </div>
+
+        <!-- Header -->
+        <div class="header header-fixed header-auto-show header-logo-app">
+            <a href="#" data-back-button class="header-title header-subtitle">Back to Menu</a>
+            <a href="#" data-back-button class="header-icon header-icon-1"><i class="fas fa-arrow-left"></i></a>
+        </div>
+
+        <!-- Footer -->
+        <div id="footer-bar" class="footer-bar-5">
+            <a href="#" onclick="return landing_cmdReceiveMaterial();"><i data-feather="check-square" data-feather-line="1" data-feather-size="21" data-feather-color="green-dark" data-feather-bg="green-fade-light"></i><span>Receive Material</span></a>
+            <a href="#" onclick="return landing_cmdMaterialIssue();"><i data-feather="file-text" data-feather-line="1" data-feather-size="21" data-feather-color="brown-dark" data-feather-bg="brown-fade-light"></i><span>Material Issue</span></a>
+            <a href="#" onclick="landing()" ><i data-feather="home" data-feather-line="1" data-feather-size="21" data-feather-color="blue-dark" data-feather-bg="blue-fade-light"></i><span>Home</span></a>
+            <a href="#" onclick="return landing_cmdStockReport();" class="active-nav"><i data-feather="list" data-feather-line="1" data-feather-size="21" data-feather-color="orange-dark" data-feather-bg="orange-fade-light"></i><span>Stock Report</span></a>
+            <a href="#" onclick="return landing_cmdLocationQuery();" ><i data-feather="eye" data-feather-line="1" data-feather-size="21" data-feather-color="magenta-dark" data-feather-bg="magenta-fade-light"></i><span>Location Query</span></a>
+        </div>
+
+        <div class="page-content">
+            <div class="page-title page-title-small">
+                <h2><a href="#" data-back-button><i class="fa fa-arrow-left"></i></a>Stock Report</h2>
+                <a href="#" data-menu="menu-main" class="bg-fade-highlight-light shadow-xl preload-img" data-src="images/jobnextsmall.png"></a>
+            </div>
+            
+            <div class="card header-card shape-rounded" data-card-height="120">
+                <div class="card-overlay bg-highlight opacity-95"></div>
+                <div class="card-overlay dark-mode-tint"></div>
+                <div class="card-bg preload-img" data-src="images/pictures/20s.jpg"></div>
+            </div>
+
+            <div class="content">
+                <form id="stockReportForm">
+                    <!-- Main Filter Section -->
+                    <div class="form-section">
+                        <!-- Row 1: Region and Business Unit -->
+                        <div class="form-row">
+                            <div class="form-col">
+                                <label class="form-label">Region</label>
+                                <div class="multi-select-wrapper">
+                                    <div class="multi-select-display" data-field="region" onclick="toggleMultiSelect('region')">
+                                        <span id="regionDisplay">Select a Value</span>
+                                    </div>
+                                    <div class="multi-select-dropdown" id="regionDropdown">
+                                        <div class="loading-indicator">Loading...</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-col">
+                                <label class="form-label">Business Unit</label>
+                                <div class="multi-select-wrapper">
+                                    <div class="multi-select-display" data-field="businessUnit" onclick="toggleMultiSelect('businessUnit')">
+                                        <span id="businessUnitDisplay">Select a Value</span>
+                                    </div>
+                                    <div class="multi-select-dropdown" id="businessUnitDropdown">
+                                        <div class="loading-indicator">Loading...</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Row 2: Filter Job and Job -->
+                        <div class="form-row">
+                            <div class="form-col">
+                                <label class="form-label">Filter Job</label>
+                                <input type="text" class="form-control-custom" id="filterJob" placeholder="Type to filter jobs...">
+                            </div>
+                            <div class="form-col">
+                                <label class="form-label">Job*</label>
+                                <select class="form-control-custom" id="jobSelect" required>
+                                    <option value="">Select Job</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Row 3: Location (Full Width) -->
+                        <div class="form-group">
+                            <label class="form-label">Location</label>
+                            <select class="form-control-custom" id="locationSelect">
+                                <option value="">Select Location</option>
+                            </select>
+                        </div>
+
+                        <!-- Row 4: Group and SubGroup -->
+                        <div class="form-row">
+                            <div class="form-col">
+                                <label class="form-label">Group</label>
+                                <div class="multi-select-wrapper">
+                                    <div class="multi-select-display" data-field="group" onclick="toggleMultiSelect('group')">
+                                        <span id="groupDisplay">Select a Value</span>
+                                    </div>
+                                    <div class="multi-select-dropdown" id="groupDropdown">
+                                        <div class="loading-indicator">Loading...</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-col">
+                                <label class="form-label">SubGroup</label>
+                                <select class="form-control-custom" id="subGroupSelect">
+                                    <option value="">Select SubGroup</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Row 5: SubSubGroup (Full Width) -->
+                        <div class="form-group">
+                            <label class="form-label">SubSubGroup</label>
+                            <select class="form-control-custom" id="subSubGroupSelect">
+                                <option value="">Select SubSubGroup</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Filter By Material Section -->
+                    <div class="form-section">
+                        <div class="filter-title">Filter By Material</div>
+                        <div class="material-checkbox-wrapper">
+                            <label class="material-checkbox-label">
+                                <input type="checkbox" id="materialNullCheckbox" checked>
+                                <span>NULL</span>
+                            </label>
+                        </div>
+                        <!-- Material filter text input -->
+                        <div class="form-group">
+                            <input type="text" class="form-control-custom" id="materialFilter" placeholder="Search and select materials...">
+                        </div>
+                        <div id="materialsList">
+                            <!-- Dynamic material checkboxes will be added here -->
+                        </div>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="button" class="btn-view-report" onclick="viewReport()">
+                        View Report
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast for Messages -->
+    <div id="ErrorDialog" class="toast toast-tiny toast-top bg-red-dark" data-bs-delay="3000" data-bs-autohide="true">
+        <i class="fa fa-times me-3"></i>
+        <span id="ErrorMessage"></span>
+    </div>
+    
+    <div id="SuccessDialog" class="toast toast-tiny toast-top bg-green-dark" data-bs-delay="3000" data-bs-autohide="true">
+        <i class="fa fa-check me-3"></i>
+        <span id="SuccessMessage"></span>
+    </div>
+
+    <!-- Scripts -->
+    <script src="scripts/jquery.js"></script>
+    <script src="scripts/bootstrap.min.js"></script>
+    <script src="scripts/custom.js"></script>
+    <script src="scripts/stockreport-menu.js"></script>
+    <script type="text/javascript" src="scripts/landing.js"></script>
+</body>
+</html>

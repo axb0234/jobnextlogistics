@@ -1,0 +1,204 @@
+<!DOCTYPE HTML>
+<html lang="en">
+
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <title>JobNext Logistics : Menu</title>
+    <link rel="stylesheet" type="text/css" href="styles/bootstrap.css">
+    <link rel="stylesheet" type="text/css" href="styles/style.css">
+    <link href="https://fonts.googleapis.com/css?family=Poppins:300,400,500,600,700,800,900|Roboto:300,300i,400,400i,500,500i,700,700i,900,900i&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="fonts/css/fontawesome-all.min.css">
+    <link rel="manifest" href="_manifest.json" data-pwa-version="set_in_manifest_and_pwa_js">
+    <link rel="apple-touch-icon" sizes="180x180" href="app/icons/icon-192x192.png">
+
+    <link rel="stylesheet" href="lib/jquery.mobile-1.4.5/jquery.mobile-1.4.5.min.css">
+    <script src="lib/jquery/jquery-1.12.4.min.js"></script>
+    <script src="lib/jquery.mobile-1.4.5/jquery.mobile-1.4.5.min.js"></script>
+    <script src="components/loader.js"></script>
+    <link rel="stylesheet" href="components/loader.css">
+    <link rel="stylesheet" href="css/style.css">
+
+    <script type="text/javascript">
+        $(document).ready(function() {
+            console.log("landing page ready!");
+            var auth = JSON.parse(sessionStorage.getItem("auth"));
+            console.log(auth);
+            $("#username").attr("data-username", auth.DisplayName);
+        });
+    </script>
+
+    <style>
+    /* Share button styling */
+     .share-button {
+        height: 48px;
+        line-height: 48px;
+        margin: 15px 20px 40px 20px; 
+        display: block;
+        color: white !important;
+        background-color: #4285f4; 
+        text-align: center;
+        border-radius: 4px;
+        font-weight: 500;
+        font-size: 14px;
+        text-decoration: none;
+        position: relative;
+        top: -15px;
+        cursor: pointer;
+    }
+    
+    .share-button:hover {
+        background-color: #3367d6;
+    }
+    
+    .share-button i {
+        margin-right: 10px;
+        color: white;
+    }
+</style>
+</head>
+
+<body class="theme-light">
+
+    <div id="page">
+        <div class="spinner overlay" id="spinner">
+            <div class="d-flex justify-content-center"><span class="spinner-border text-primary" role="status" aria-hidden="true"></span>
+            </div>
+        </div>
+
+        <div class="header header-fixed header-auto-show header-logo-app">
+            <div class="header-title header-subtitle">JobNext Logistics</div>
+        </div>
+        <div id="footer-bar" class="footer-bar-1">
+            <a href="#" onclick="return landing_cmdReceiveMaterial();"><i data-feather="check-square" data-feather-line="1" data-feather-size="21" data-feather-color="green-dark" data-feather-bg="green-fade-light"></i><span>Receive Material</span></a>
+            <a href="#" onclick="return landing_cmdMaterialIssue();"><i data-feather="file-text" data-feather-line="1" data-feather-size="21" data-feather-color="brown-dark" data-feather-bg="brown-fade-light"></i><span>Material Issue</span></a>
+            <a href="#" onclick="landing()" class="active-nav"><i data-feather="home" data-feather-line="1" data-feather-size="21" data-feather-color="blue-dark" data-feather-bg="blue-fade-light"></i><span>Home</span></a>
+        </div>
+
+        <div class="page-content">
+
+            <div class="page-title page-title-large">
+                <h2 data-username="Enabled!" class="greeting-text" id="username"></h2>
+                <a href="#" data-menu="menu-main" class="bg-fade-highlight-light shadow-xl preload-img" data-src="images/jobnextsmall.png"></a>
+            </div>
+            <div class="card header-card shape-rounded" data-card-height="180">
+                <div class="card-overlay bg-highlight opacity-95"></div>
+                <div class="card-overlay dark-mode-tint"></div>
+                <div class="card-bg preload-img" data-src="images/pictures/20s.jpg"></div>
+            </div>
+
+            <div class="row text-center mb-3">
+
+                <a href="#" class="col-6 pe-2" id="landing_cmdReceiveMaterial" onclick="return landing_cmdReceiveMaterial();">
+                    <div class="card card-style  me-0 mb-3  pt-4">
+                        <h1 class="center-text pt-4">
+                            <i data-feather="check-square" data-feather-line="1" data-feather-size="50" data-feather-color="green-dark" data-feather-bg="green-fade-light">
+                        </i>
+                        </h1>
+                        <h4 class="color-theme font-600">Receive Material</h4>
+                        <p class="mt-n2 font-11 color-highlight">
+                            Material Receipt
+                        </p>
+                        <p class="font-10 opacity-30 mb-1">Tap to View</p>
+                    </div>
+                </a>
+                <a href="#" class="col-6 ps-2" id="landing_cmdMaterialIssue" onclick="return landing_cmdMaterialIssue();">
+                    <div class="card card-style ms-0 mb-3 pt-4 ">
+                        <h1 class="center-text pt-4">
+                            <i data-feather="file-text" data-feather-line="1" data-feather-size="50" data-feather-color="brown-dark" data-feather-bg="brown-fade-light">
+                        </i>
+                        </h1>
+                        <h4 class="color-theme font-600">Material Issue</h4>
+                        <p class="mt-n2 font-11 color-highlight">
+                            Material Issue Details
+                        </p>
+                        <p class="font-10 opacity-30 mb-1">Tap to View</p>
+                    </div>
+                </a>
+                
+                <div class="col-3"></div>
+                <a href="#" class="col-6" onclick="return landing_cmdLogout();">
+                    <div class="card card-style mb-3 pt-4">
+                        <h1 class="center-text pt-4">
+                            <i data-feather="log-out" data-feather-line="1" data-feather-size="50" data-feather-color="red-dark" data-feather-bg="red-fade-light">
+                        </i>
+                        </h1>
+                        <h4 class="color-theme font-600">Logout</h4>
+                        <p class="mt-n2 font-11 color-highlight">
+                            Close JobNext Logistics
+                        </p>
+                        <p class="font-10 opacity-30 mb-1">Tap to View</p>
+                    </div>
+                </a>
+                <div class="col-3"></div>
+            </div>
+            <br>
+            <br>
+
+            <a href="#" class="share-button" onclick="copyAppLink();return false;">
+                <i class="fa fa-copy"></i>Copy App Link to Share
+            </a>
+
+        </div>
+    </div>
+
+    <div id="SuccessDialog" class="toast toast-tiny toast-top bg-green-dark" data-bs-delay="3000" data-bs-autohide="true"><i class="fa fa-check me-3"></i><span id="SuccessMessage"></span></div>
+
+    <div id="ErrorDialog" class="toast toast-tiny toast-top bg-red-dark" data-bs-delay="3000" data-bs-autohide="true"><i class="fa fa-times me-3"></i><span id="ErrorMessage"></span></div>
+
+    <script type="text/javascript" src="scripts/bootstrap.min.js"></script>
+    <script type="text/javascript" src="scripts/landing.js"></script>
+    <script type="text/javascript" src="scripts/custom.js"></script>
+
+    <script>
+    function copyAppLink() {
+        var appText = "Check out the JobNext Logistics App! https://play.google.com/store/apps/details?id=com.aspirtek.JobNextLogistics";
+        
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(appText).then(function() {
+                showSuccess("App link copied to clipboard! You can now paste and share it anywhere.");
+            }).catch(function() {
+                fallbackCopy(appText);
+            });
+        } else {
+            fallbackCopy(appText);
+        }
+    }
+    
+    function fallbackCopy(text) {
+        var textArea = document.createElement("textarea");
+        textArea.value = text;
+        textArea.style.position = "fixed";
+        textArea.style.left = "-999999px";
+        textArea.style.top = "-999999px";
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        
+        try {
+            document.execCommand('copy');
+            showSuccess("App link copied to clipboard! You can now paste and share it anywhere.");
+        } catch (err) {
+            showError("Could not copy link. Please try again.");
+        }
+        
+        document.body.removeChild(textArea);
+    }
+    
+    function showSuccess(message) {
+        document.getElementById('SuccessMessage').textContent = message;
+        var successToast = new bootstrap.Toast(document.getElementById('SuccessDialog'));
+        successToast.show();
+    }
+    
+    function showError(message) {
+        document.getElementById('ErrorMessage').textContent = message;
+        var errorToast = new bootstrap.Toast(document.getElementById('ErrorDialog'));
+        errorToast.show();
+    }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,37 @@
+{
+    "name": "jquery-mobile-multipage",
+    "version": "2.2.0",
+    "displayName": "jQeury Mobile MultiPage",
+    "dependencies": {
+        "monaca-plugin-monaca-core": "3.3.1",
+        "cordova-plugin-camera": "7.0.0",
+        "cordova-plugin-file": "8.0.1",
+        "cordova-plugin-inappbrowser": "6.0.0",
+        "cordova-plugin-file-transfer": "",
+        "cordova-plugin-file-opener2": "",
+        "cordova-custom-config": "5.1.1",
+        "cordova-plugin-app-version": "",
+        "monaca-plugin-share": "1.0.1"
+    },
+    "scripts": {
+        "monaca:preview": "npm run dev",
+        "dev": "browser-sync start -s www/ --watch --port 8080 --ui-port 8081"
+    },
+    "cordova": {
+        "plugins": {
+            "monaca-plugin-monaca-core": {},
+            "cordova-plugin-camera": {},
+            "cordova-plugin-file": {},
+            "cordova-plugin-inappbrowser": {},
+            "cordova-plugin-file-transfer": {},
+            "cordova-plugin-file-opener2": {},
+            "cordova-custom-config": {},
+            "cordova-plugin-app-version": {},
+            "monaca-plugin-share": {}
+        }
+    },
+    "devDependencies": {
+        "browser-sync": "~2.27.7",
+        "cordova": "^12.0.0"
+    }
+}

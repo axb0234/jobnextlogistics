@@ -1,0 +1,371 @@
+document.addEventListener("deviceready", onDeviceReady, false);
+
+function onDeviceReady() {
+    console.log(cordova.plugins.fileOpener2);
+}
+
+$(document).ready(function() {
+    console.log("approval page ready!");
+    var projectJobInfo = JSON.parse(sessionStorage.getItem("JobInfoOfProject"));
+    var stockIssueHeader = JSON.parse(sessionStorage.getItem("StockIssueForProject"));
+    var queryString = window.location.search;
+    var urlParams = new URLSearchParams(queryString);
+    var strissueuid = urlParams.get('issueuid');   
+    var strjobuid = urlParams.get('jobuid');        
+    
+    console.log(projectJobInfo);
+    console.log(stockIssueHeader);
+
+    // Display job info first
+    projectJobInfo.map(
+        function(k, v) {
+            $('#JobInfoOfProject').append(convertJobInfoToList(k));
+        }
+    );
+  
+    stockIssueHeader.map(
+        function(k, v) {
+            $('#StockIssueForProject').append(convertStockIssueHeader(k,strissueuid,strjobuid));
+        }
+    );   
+      
+    // Load stock items with proper sequencing
+    loadStockItemsSequentially(strissueuid, strjobuid);
+});
+
+function loadStockItemsSequentially(issueuid, jobuid) {
+    console.log("Loading stock items for issue:", issueuid, "job:", jobuid);
+    
+    // First get stocked material
+    getStockedMaterial(issueuid, jobuid).then(function() {
+        console.log("Stocked material loaded, now loading stock details");
+        
+        // Then get stock details
+        return getStockDetail(issueuid);
+    }).then(function() {
+        console.log("Stock details loaded, now populating UI");
+        
+        // Finally populate the UI
+        populateStockList(issueuid, jobuid);
+    }).catch(function(error) {
+        console.error("Error in sequential loading:", error);
+        $("#ErrorMessage").text("Error loading stock information.");
+        var toastID = new bootstrap.Toast($("#ErrorDialog"));
+        toastID.show();
+        
+        // Try to populate with whatever data we have
+        populateStockList(issueuid, jobuid);
+    });
+}
+
+function populateStockList(issueuid, jobuid) {
+    // Clear existing lists first
+    $('#StockList').empty();
+    $('#StockIssueDetails').empty();
+    
+    // Get stock list from session storage
+    var stockListStr = sessionStorage.getItem("StockList");
+    if (stockListStr) {
+        var stockList = JSON.parse(stockListStr);
+        console.log("Raw stock list from API:", stockList.length, "items");
+        
+        // Get the actual job info to find the correct job ID for filtering
+        var projectJobInfo = JSON.parse(sessionStorage.getItem("JobInfoOfProject"));
+        var actualJobId = null;
+        
+        if (projectJobInfo && projectJobInfo.length > 0) {
+            // Extract the actual job ID from the job info
+            actualJobId = projectJobInfo[0].job_id;
+            console.log("Selected job ID for filtering:", actualJobId);
+        }
+        
+        // Show all available job IDs in the data for debugging
+        var availableJobIds = [...new Set(stockList.map(item => item.jobId || item.WarehouseJobID))];
+        console.log("Available job IDs in stock data:", availableJobIds);
+        
+        // TEMPORARY CLIENT-SIDE FILTERING - Filter to only show items for the selected job
+        var filteredStockList;
+        
+        if (actualJobId) {
+            filteredStockList = stockList.filter(function(item) {
+                // Try multiple possible job ID fields and convert to string for comparison
+                var itemJobId = String(item.jobId || item.WarehouseJobID || '');
+                var selectedJobId = String(actualJobId);
+                
+                return itemJobId === selectedJobId;
+            });
+        } else {
+            // If we can't determine the job ID, show all items (fallback)
+            console.log("Could not determine job ID, showing all items");
+            filteredStockList = stockList;
+        }
+        
+        console.log("Filtered stock list for job:", filteredStockList.length, "items");
+        
+        if (filteredStockList.length > 0) {
+            console.log("Sample filtered items:", filteredStockList.slice(0, 3));
+        } else if (actualJobId) {
+            console.log(`No items found for job ID ${actualJobId}. This might be normal if no stock is allocated to this job.`);
+            // Show all items as fallback so user can still see the interface
+            console.log("Showing all items as fallback");
+            filteredStockList = stockList;
+        }
+        
+        filteredStockList.map(function(k, v) {
+            $('#StockList').append(convertStockIntoList(k, issueuid, jobuid));
+        });
+        
+        // Update stock count with filtered count
+        setTimeout(function() {
+            $("#stockCountForProject").text(filteredStockList.length);
+        }, 500);
+    } else {
+        console.log("No stock list found in session storage");
+    }
+    
+    // Get stock issue details from session storage
+    var stockIssueDetailsStr = sessionStorage.getItem("IssueDetails");
+    if (stockIssueDetailsStr) {
+        var stockIssueDetails = JSON.parse(stockIssueDetailsStr);
+        console.log("Populating issue details with", stockIssueDetails.length, "items");
+        
+        stockIssueDetails.map(function(k, v) {
+            $('#StockIssueDetails').append(convertStockIssueDetails(k));
+        });
+    }
+}
+
+function getMaterialInfo(materialid) {
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license")); 
+    var url = "https://" + license.serverroot + "/api/MobileProjectsGetMaterialInfo";
+    
+    return new Promise(function(resolve, reject) {
+        $.ajax({
+            type: "GET",
+            url: url,
+            data: {"MATID": materialid, "UserID": auth.UserID, "Token": auth.Token }
+        }).done(function(data) {
+            console.log("Material info loaded for material:", materialid);
+            sessionStorage.setItem("MaterialInfo", JSON.stringify(data));      
+            resolve(data);
+        }).fail(function(data) {
+            console.log("Error loading material info:", data);
+            $("#ErrorMessage").text("Unknown Error loading material info.");
+            var toastID = new bootstrap.Toast($("#ErrorDialog"));
+            toastID.show();
+            reject(data);
+        }).always(function() {
+            $('body').removeClass('busy');
+        });
+    });
+}
+
+function convertStockIssueDetails(app) {
+    var ls =
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.issue_detail_id + '" role="button" aria-expanded="false" aria-controls="' + app.issue_detail_id + '">' +
+        '<div class="d-flex w-100 justify-content-between">' +
+        '<h5 class="mb-1">' + app.material_code +'</h5>' +
+        '<class="d-flex w-100 justify-content-end">' ;
+        ls = ls+ '<small>'+app.uom_code+'</small>';
+        ls = ls+'</div>'+
+        '<div class="d-flex w-100 justify-content-between">' +
+        '<small>' + app.material_description +'</small>'+   
+        '<small>' + app.quantity +'</small>';          
+        ls = ls + '</div></a>' ;
+        ls = ls +
+        '</div></a>' + '<div class="collapse" id="app_' + app.issue_detail_id + '"><div class="card card-style"><div class="content"><div class="row mb-0">' +       
+        '<div class="col-6"><p class="font-15 font-700 color-theme">Issue Date</p></div><div class="col-6"><p class="font-13 color-theme" >' + app.issue_date + '</p></div>' +
+        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+        '<div class="col-6"><p class="font-15 font-700 color-theme">Job Scope Code</p></div><div class="col-6"><p class="font-13 color-theme">' + app.job_scope_code + '</p></div>' +     
+        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+        '<div class="col-6"><p class="font-15 font-700 color-theme">Scope Desc</p></div><div class="col-6"><p class="font-13 color-theme">' + app.job_scope_description + '</p></div>'+
+        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +            
+        '</div></div></div></div>'
+        return ls;    
+}
+
+function getStockDetail(issueuid) {
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license")); 
+    var url = "https://" + license.serverroot + "/api/MobileProjectsGetIssueDetails";
+    
+    console.log("Calling getStockDetail with URL:", url);
+    console.log("Parameters:", {IssueUID: issueuid, UserID: auth.UserID, Token: auth.Token});
+    
+    return new Promise(function(resolve, reject) {
+        $.ajax({
+            type: "GET",
+            url: url,
+            data: {"IssueUID": issueuid, "UserID": auth.UserID, "Token": auth.Token }
+        }).done(function(data) {
+            console.log("Stock details loaded:", data ? data.length : 0, "items");
+            sessionStorage.setItem("IssueDetails", JSON.stringify(data));
+            resolve(data);
+        }).fail(function(data) {
+            console.log("Error loading stock details:", data);
+            console.log("Status:", data.status, "StatusText:", data.statusText);
+            $("#ErrorMessage1").text("Unknown Error loading stock details.");
+            var toastID = new bootstrap.Toast($("#ErrorDialog"));
+            toastID.show();
+            reject(data);
+        }).always(function() {
+            $('body').removeClass('busy');
+        });
+    });
+}
+
+function convertStockIntoList(app, issueuid, jobuid) {
+    var ls =
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.lotId + '" role="button" aria-expanded="false" aria-controls="' + app.lotId + '">' +
+        '<div class="d-flex w-100 justify-content-between">' +
+        '<h5 class="mb-1">' + app.lotCode + '</h5>' +
+        '<small>'+ app.uomCode + '</small></div>'+              
+        '<p class="mb-1">' + app.materialCode + '</p>' +
+        '<div class="d-flex w-100 justify-content-between"><small>' + app.materialDesc + '</small></div>';
+        ls = ls + '</div></a>' + '<div class="collapse" id="app_' + app.lotId + '"><div class="card card-style"><div class="content"><div class="row mb-0">' +
+        '<div class="col-6"><p class="font-15 font-700 color-theme">Available Qty</p></div><div class="col-6"><p class="font-13 color-theme" >' + app.currentStock + '</p></div>' +
+        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+        '<div class="col-6"><p class="font-15 font-700 color-theme">Qty To Pick</p></div><div class="col-6"><p class="font-15 font-700 color-theme"><input type="name" size="10" placeholder=0 id="qty_to_pick_'+ app.lotId+'"></p></div>'+      
+        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' ;               
+        ls = ls + '<a href="#" id="mr_adding" onclick="selectJobScopeForProjectDetail('+ app.lotId +','+ app.currentStock +',\'' + issueuid +'\',\'' + jobuid +'\','+ app.materialId +');" class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-blue-dark  bg-blue-light" target="_blank">Select Job Scope</a>' ;         
+        return ls;  
+}
+
+function selectJobScopeForProjectDetail(lotId, currentStock, issueuid, jobuid, materialid) {
+    console.log("Selecting job scope for:", lotId, currentStock, issueuid, jobuid, materialid);
+    
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license")); 
+    var qtypicked = $("#qty_to_pick_"+lotId).val();    
+
+    if (qtypicked == "" || qtypicked == 0 || parseFloat(qtypicked) > parseFloat(currentStock)) {
+        $("#ErrorMessage").text("Qty accepted should not be zero or empty. Qty to be picked up should be less than or equal to stock qty.");
+        var toastID = new bootstrap.Toast($("#ErrorDialog"));
+        toastID.show();
+        $('body').removeClass('busy');
+        return false;
+    }   
+    
+    var url = "https://" + license.serverroot + "/api/MobileProjectsGetJobScopeList";
+    
+    $.ajax({
+        type: "GET",
+        url: url,
+        data: {"JobUID": jobuid, "UserID": auth.UserID, "Token": auth.Token }
+    }).done(function(data) {
+        console.log("Job scope list loaded:", data);
+        sessionStorage.setItem("JobScopeList", JSON.stringify(data));    
+        
+        // Get material info first, then navigate
+        getMaterialInfo(materialid).then(function() {
+            window.location.href = "jobScopeList.html?jobuid="+jobuid+"&issueuid="+issueuid+"&lotid="+lotId+"&qtypicked="+qtypicked;  
+        }).catch(function(error) {
+            console.error("Error getting material info:", error);
+            // Navigate anyway
+            window.location.href = "jobScopeList.html?jobuid="+jobuid+"&issueuid="+issueuid+"&lotid="+lotId+"&qtypicked="+qtypicked;  
+        });
+    }).fail(function(data) {
+        console.log("Error loading job scope list:", data);
+        $("#ErrorMessage").text("Unknown Error loading job scope list.");
+        var toastID = new bootstrap.Toast($("#ErrorDialog"));
+        toastID.show();
+    }).always(function() {
+        $('body').removeClass('busy');
+    });
+
+    return true;
+}
+
+function getStockedMaterial(issueUID, fromJobUID) {
+    console.log("Getting stocked material for issue:", issueUID, "job:", fromJobUID);
+    
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license"));    
+    var url = "https://" + license.serverroot + "/api/MobileProjectsGetStockedMaterial";
+    
+    console.log("Calling getStockedMaterial with URL:", url);
+    console.log("Parameters:", {IssueUID: issueUID, FromJobUID: fromJobUID, UserID: auth.UserID, Token: auth.Token});
+    
+    return new Promise(function(resolve, reject) {
+        $.ajax({
+            type: "GET",
+            url: url,
+            data: {"IssueUID": issueUID, "FromJobUID": fromJobUID, "UserID": auth.UserID, "Token": auth.Token }
+        }).done(function(data) {
+            console.log("Stocked material loaded:", data ? data.length : 0, "items");
+            if (data && data.length > 0) {
+                console.log("Sample items from API response:", data.slice(0, 3));
+            }
+            sessionStorage.setItem("StockList", JSON.stringify(data));
+            resolve(data);
+        }).fail(function(data) {
+            console.log("Error loading stocked material:", data);
+            console.log("Status:", data.status, "StatusText:", data.statusText);
+            $("#ErrorMessage").text("Unknown Error loading stocked material.");
+            var toastID = new bootstrap.Toast($("#ErrorDialog"));
+            toastID.show();
+            reject(data);
+        }).always(function() {
+            $('body').removeClass('busy');
+        });
+    });
+}
+
+function convertStockIssueHeader(app, issueuid, jobuid) {
+    var ls =
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.IssueID + '" role="button" aria-expanded="false" aria-controls="' + app.IssueID + '">' +
+        '<div class="d-flex w-100 justify-content-between">' +
+        '<h5 class="mb-1">' + app.IssueCode +'</h5>' +
+        '<class="d-flex w-100 justify-content-end">' ;
+        if(app.ApprovedDate=="")
+            ls = ls+ '<small><span class="badge bg-secondary">Created</span></small>';
+        else 
+            ls = ls+ '<small><span class = "badge bg-success"">Approved</span></small>';   
+        ls = ls+'</div>'+       
+        '<div class="d-flex w-100 justify-content-between">' +
+        '<div><small>' + app.IssueDate +'</small></div>';  
+        ls = ls + '</div></a>';
+    return  ls;    
+}
+
+function convertJobInfoToList(japp) {
+    var ls =
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + japp.job_id + '" role="button" aria-expanded="false" aria-controls="' + japp.job_id + '">' +
+        '<div class="d-flex w-100 justify-content-between">' +
+        '<h5 class="mb-1">' + japp.job_code +
+        '</h5><small>' + japp.short_description + '</small>' +
+        '</div>' +
+        '<p class="mb-1">' + japp.Zone + '</p>' +
+        '<div class="d-flex w-100 justify-content-between"><small>' + japp.type_description + '</small>';
+    if (japp.status_desc == "Active") {
+        ls = ls + '<span class="badge bg-success">Active</span>';
+    } else {
+        ls = ls + '<span class="badge bg-danger">Inactive</span>';
+    }
+    return ls;
+}
+
+// Add search functionality
+function searchMaterialForIssue() {
+    var value = $("#searchMaterialForIssue").val().toLowerCase();
+    $("#StockList").empty();
+    
+    var stockListStr = sessionStorage.getItem("StockList");
+    if (stockListStr) {
+        var aList = JSON.parse(stockListStr);
+        var queryString = window.location.search;
+        var urlParams = new URLSearchParams(queryString);
+        var strissueuid = urlParams.get('issueuid');   
+        var strjobuid = urlParams.get('jobuid');
+        
+        aList.map(function(k, v) {
+            if (k.materialCode.toLowerCase().indexOf(value) > -1 || 
+                k.materialDesc.toLowerCase().indexOf(value) > -1 ||
+                k.lotCode.toLowerCase().indexOf(value) > -1 ||
+                k.uomCode.toLowerCase().indexOf(value) > -1) {
+                $('#StockList').append(convertStockIntoList(k, strissueuid, strjobuid));
+            }
+        });
+    }
+}
