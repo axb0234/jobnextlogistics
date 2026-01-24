@@ -39,68 +39,109 @@ $(document).ready(function() {
             $('#StockListForWasteEdit').append(convertStockIntoList(k, strissueuid, issueforwasteeditinfo[0].job_uid));
         });         
     }
+
+    // Scan button (jQuery Mobile safe)
+    $(document).off("vclick", "#btnScanLotSearchWasteEdit").on("vclick", "#btnScanLotSearchWasteEdit", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        wasteEdit_scanLotToSearch();
+        return false;
+    });
+
     
     setTimeout(function() {
         var count = stocklistwasteforedit ? stocklistwasteforedit.length : 0;
         console.log(count);
-        $("#stockCountForEdit").text(count);
+        $("#stockCountForProject").text(count);
     }, 1000);
 });
 
 function convertStockIssueDetails(app) {
     if (!app) return '';
-    
+
+    var issueDetailId = app.issue_detail_id || app.IssueDetailID || app.issueDetailId;
+
     var ls =
-        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.issue_detail_id + '" role="button" aria-expanded="false" aria-controls="' + app.issue_detail_id + '">' +
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<h5 class="mb-1">' + (app.material_code || 'N/A') +'</h5>' +
-        '<small>' + (app.uom_code || '') + '</small>' +
-        '</div>' +
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<small>' + (app.material_description || '') +'</small>' +   
-        '<small>' + (app.quantity || '0') +'</small>' +          
-        '</div></a>' +
-        '<div class="collapse" id="app_' + app.issue_detail_id + '">' +
-        '<div class="card card-style">' +
-        '<div class="content">' +
-        '<div class="row mb-0">' +       
-        '<div class="col-6"><p class="font-15 font-700 color-theme">Issue Date</p></div>' +
-        '<div class="col-6"><p class="font-13 color-theme">' + (app.issue_date || '') + '</p></div>' +
-        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
-        '</div></div></div></div>';
-    return ls;    
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" ' +
+            'data-bs-toggle="collapse" href="#issued_' + issueDetailId + '" role="button" aria-expanded="false" aria-controls="issued_' + issueDetailId + '">' +
+            '<div class="d-flex w-100 justify-content-between">' +
+                '<h5 class="mb-1">' + (app.material_code || 'N/A') + '</h5>' +
+                '<small>' + (app.uom_code || '') + '</small>' +
+            '</div>' +
+            '<div class="d-flex w-100 justify-content-between">' +
+                '<small>' + (app.material_description || '') + '</small>' +
+                '<small>' + (app.quantity || '0') + '</small>' +
+            '</div>' +
+        '</a>' +
+
+        '<div class="collapse" id="issued_' + issueDetailId + '">' +
+            '<div class="card card-style">' +
+                '<div class="content">' +
+                    '<div class="row mb-0">' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Issue Date</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme">' + (app.issue_date || '') + '</p></div>' +
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+
+                        '<a href="#" onclick="return wasteEdit_deleteIssueLine(' + issueDetailId + ');" ' +
+                           'class="btn btn-xxs mb-2 rounded-s text-uppercase font-900 shadow-s border-red-dark bg-red-light">' +
+                           '<i class="fa fa-trash-alt me-1"></i>Delete</a>' +
+                    '</div>' +
+                '</div>' +
+            '</div>' +
+        '</div>';
+
+    return ls;
 }
+
 
 function convertStockIntoList(app, issueuid, jobuid) {
     if (!app) return '';
-    
+
+    var loc = (app.locationDesc || "").toString().trim();
+    var locBadge = loc ? '<span class="badge bg-secondary mt-1">' + loc + '</span>' : '';
+
     var ls =
-        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.lotId + '" role="button" aria-expanded="false" aria-controls="' + app.lotId + '">' +
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<h5 class="mb-1">' + (app.lotCode || 'N/A') + '</h5>' +
-        '<small>' + (app.uomCode || '') + '</small>' +
-        '</div>' +              
-        '<p class="mb-1">' + (app.materialCode || '') + '</p>' +
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<small>' + (app.materialDesc || '') + '</small>' +
-        '</div>' +
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" ' +
+            'data-bs-toggle="collapse" href="#app_' + app.lotId + '" role="button" aria-expanded="false" aria-controls="app_' + app.lotId + '">' +
+            '<div class="d-flex w-100 justify-content-between">' +
+                '<h5 class="mb-1">' + (app.lotCode || 'N/A') + '</h5>' +
+                '<div class="text-end">' +
+                    '<div><small>' + (app.uomCode || '') + '</small></div>' +
+                    locBadge +
+                '</div>' +
+            '</div>' +
+            '<p class="mb-1">' + (app.materialCode || '') + '</p>' +
+            '<div class="d-flex w-100 justify-content-between"><small>' + (app.materialDesc || '') + '</small></div>' +
         '</a>' +
+
         '<div class="collapse" id="app_' + app.lotId + '">' +
-        '<div class="card card-style">' +
-        '<div class="content">' +
-        '<div class="row mb-0">' +
-        '<div class="col-6"><p class="font-15 font-700 color-theme">Available Qty</p></div>' +
-        '<div class="col-6"><p class="font-13 color-theme">' + (app.currentStock || '0') + '</p></div>' +
-        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
-        '<div class="col-6"><p class="font-15 font-700 color-theme">Qty To Pick</p></div>' +
-        '<div class="col-6">' +
-        '<input type="number" class="form-control" id="qty_to_pick_' + app.lotId + '" min="0" max="' + app.currentStock + '" placeholder="0" step="0.01">' +
-        '</div>' +
-        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
-        '<a href="#" onclick="saveStockIssueForWasteForEdit(' + app.lotId + ',' + app.currentStock + ',\'' + issueuid + '\',\'' + jobuid + '\');" class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-light">Save</a>' +         
-        '</div></div></div></div>';
-    return ls;  
+            '<div class="card card-style">' +
+                '<div class="content">' +
+                    '<div class="row mb-0">' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Available Qty</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme">' + (app.currentStock || '0') + '</p></div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Qty To Pick</p></div>' +
+                        '<div class="col-6">' +
+                            '<input type="number" class="form-control" ' +
+                                'id="qty_to_pick_' + app.lotId + '" min="0" max="' + app.currentStock + '" placeholder="0" step="0.01">' +
+                        '</div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+
+                        // IMPORTANT: "return" to stop jQuery Mobile navigation and let AJAX finish
+                        '<a href="#" onclick="return saveStockIssueForWasteForEdit(' + app.lotId + ',' + app.currentStock + ',\'' + issueuid + '\',\'' + jobuid + '\');" ' +
+                           'class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-light">Save</a>' +
+                    '</div>' +
+                '</div>' +
+            '</div>' +
+        '</div>';
+
+    return ls;
 }
+
 
 function getStockDetail() {
     var auth = JSON.parse(sessionStorage.getItem("auth"));
@@ -111,7 +152,7 @@ function getStockDetail() {
         return false;
     }
     
-    var url = "https://" + license.serverroot + "/DesktopModules/DnnSharp/DnnApiEndpoint/Api.ashx?method=MobileProjectsGetIssueDetails";
+    var url = "https://" + license.serverroot + "/api/MobileProjectsGetIssueDetails";
     var queryString = window.location.search;
     var urlParams = new URLSearchParams(queryString);
     var strissueuid = urlParams.get('issueuid');    
@@ -163,7 +204,7 @@ function saveStockIssueForWasteForEdit(lotId, currentStock, issueuid, jobuid) {
         return false;
     }
       
-    var url = "https://" + license.serverroot + "/DesktopModules/DnnSharp/DnnApiEndpoint/Api.ashx?method=MobileProjectsAddStockIssueToWaste";
+    var url = "https://" + license.serverroot + "/api/MobileProjectsAddStockIssueToWaste";
     
     $('body').addClass('busy');
     
@@ -218,7 +259,7 @@ function getStockIssueList(issueuid, jobuid) {
         return Promise.reject("Authentication error");
     }
     
-    var url = "https://" + license.serverroot + "/DesktopModules/DnnSharp/DnnApiEndpoint/Api.ashx?method=MobileProjectsGetStockItemsForProject";    
+    var url = "https://" + license.serverroot + "/api/MobileProjectsGetStockItemsForProject";    
     
     return new Promise(function(resolve, reject) {
         $.ajax({
@@ -291,30 +332,131 @@ function showError(message) {
     toastID.show();
 }
 
-// Add search functionality
-function searchMaterialForWasteIssue() {
-    var value = $("#searchMaterialForWasteIssue").val().toLowerCase();
+function searchMaterialForIssue() {
+    var value = ($("#searchMaterialForIssue").val() || "").toLowerCase().trim();
+
     $("#StockListForWasteEdit").empty();
-    
+
     var stockListStr = sessionStorage.getItem("StockListForWasteEdit");
-    if (stockListStr) {
-        var aList = JSON.parse(stockListStr);
-        var queryString = window.location.search;
-        var urlParams = new URLSearchParams(queryString);
-        var strissueuid = urlParams.get('issueuid');
-        var issueforwasteeditinfo = JSON.parse(sessionStorage.getItem("IssueToWasteForEdit"));
-        
-        if (issueforwasteeditinfo && issueforwasteeditinfo.length > 0) {
-            var jobuid = issueforwasteeditinfo[0].job_uid;
-            
-            aList.map(function(k, v) {
-                if ((k.materialCode && k.materialCode.toLowerCase().indexOf(value) > -1) || 
-                    (k.materialDesc && k.materialDesc.toLowerCase().indexOf(value) > -1) ||
-                    (k.lotCode && k.lotCode.toLowerCase().indexOf(value) > -1) ||
-                    (k.uomCode && k.uomCode.toLowerCase().indexOf(value) > -1)) {
-                    $('#StockListForWasteEdit').append(convertStockIntoList(k, strissueuid, jobuid));
-                }
-            });
+    var issueHdrStr = sessionStorage.getItem("IssueToWasteForEdit");
+
+    if (!stockListStr || !issueHdrStr) return;
+
+    var aList = [];
+    var hdr = [];
+    try { aList = JSON.parse(stockListStr) || []; } catch (e) { aList = []; }
+    try { hdr = JSON.parse(issueHdrStr) || []; } catch (e) { hdr = []; }
+
+    if (!hdr.length) return;
+
+    var jobuid = hdr[0].job_uid;
+
+    var queryString = window.location.search;
+    var urlParams = new URLSearchParams(queryString);
+    var strissueuid = urlParams.get('issueuid');
+
+    aList.forEach(function (k) {
+        if (!value) {
+            $('#StockListForWasteEdit').append(convertStockIntoList(k, strissueuid, jobuid));
+            return;
         }
+
+        var hit =
+            (k.materialCode && k.materialCode.toLowerCase().indexOf(value) > -1) ||
+            (k.materialDesc && k.materialDesc.toLowerCase().indexOf(value) > -1) ||
+            (k.lotCode && k.lotCode.toLowerCase().indexOf(value) > -1) ||
+            (k.uomCode && k.uomCode.toLowerCase().indexOf(value) > -1) ||
+            (k.locationDesc && k.locationDesc.toLowerCase().indexOf(value) > -1);
+
+        if (hit) {
+            $('#StockListForWasteEdit').append(convertStockIntoList(k, strissueuid, jobuid));
+        }
+    });
+}
+
+
+function wasteEdit_deleteIssueLine(issueDetailId) {
+    var auth = JSON.parse(sessionStorage.getItem("auth") || "{}");
+    var license = JSON.parse(sessionStorage.getItem("license") || "{}");
+
+    if (!auth.UserID || !auth.Token || !license.serverroot) {
+        showError("Session not available. Please login again.");
+        return false;
+    }
+
+    // Need jobuid for refresh
+    var hdr = [];
+    try { hdr = JSON.parse(sessionStorage.getItem("IssueToWasteForEdit") || "[]"); } catch (e) { hdr = []; }
+    var jobuid = (hdr && hdr.length > 0) ? hdr[0].job_uid : "";
+
+    if (!jobuid) {
+        showError("Job context missing. Please go back and open the Issue again.");
+        return false;
+    }
+
+    var queryString = window.location.search;
+    var urlParams = new URLSearchParams(queryString);
+    var issueuid = urlParams.get('issueuid');
+
+    $('body').addClass('busy');
+
+    var url = "https://" + license.serverroot + "/api/mobilescmdeleteissuedetail";
+
+    $.ajax({
+        type: "POST",
+        url: url,
+        data: {
+            "UserID": auth.UserID,
+            "Token": auth.Token,
+            "IssueDetailID": String(issueDetailId)
+        }
+    }).done(function () {
+        // Reload from server so we don't use stale session data
+        Promise.all([
+            getStockDetail(),                 // refresh IssueDetails
+            getStockIssueList(issueuid, jobuid) // refresh StockList
+        ]).then(function () {
+            window.location.href = "editStocklistForIssueToWaste.html?jobuid=" + jobuid + "&issueuid=" + issueuid;
+        }).catch(function () {
+            window.location.reload();
+        });
+    }).fail(function (xhr) {
+        var msg = "Unknown Error deleting issue line.";
+        try {
+            if (xhr && xhr.responseJSON) {
+                var rr = xhr.responseJSON;
+                if (rr && typeof rr.Result === "string" && rr.Result) {
+                    try { rr = JSON.parse(rr.Result); } catch (e) {}
+                }
+                if (Array.isArray(rr) && rr.length) rr = rr[0];
+                msg = rr.message || rr.Message || msg;
+            }
+        } catch (e) {}
+        showError(msg);
+    }).always(function () {
+        $('body').removeClass('busy');
+    });
+
+    return false;
+}
+
+
+async function wasteEdit_scanLotToSearch() {
+    try {
+        if (!window.jnQr || typeof window.jnQr.scanText !== "function") {
+            showError("QR scanner not available.");
+            return;
+        }
+
+        const scannedText = await window.jnQr.scanText({ prompt: "Scan Lot barcode" });
+        var code = (scannedText || "").trim();
+        if (!code) return;
+
+        $("#searchMaterialForIssue").val(code);
+        searchMaterialForIssue();
+
+    } catch (e) {
+        const msg = (e && e.code === "CANCELLED") ? "" : "Failed to scan barcode.";
+        if (msg) showError(msg);
     }
 }

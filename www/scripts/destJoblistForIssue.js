@@ -53,14 +53,14 @@ function convertJobToList(app) {
     return ls;
 }
 
-function addIssueHeaderForSelectedIssueType(tojobID, fromjobUID, callback) {
+function addIssueHeaderForSelectedIssueType(tojobUID, fromjobUID, callback) {
     var auth = JSON.parse(sessionStorage.getItem("auth"));
     var license = JSON.parse(sessionStorage.getItem("license"));
-    
+    var issueTypeID = sessionStorage.getItem("IssueTypeID");
     console.log("Creating stock transfer issue header...");
     console.log("Parameters:", {
         FromJobUID: fromjobUID,
-        ToJobID: tojobID,
+        ToJobUID: tojobUID,
         UserID: auth.UserID
     });
     
@@ -74,8 +74,8 @@ function addIssueHeaderForSelectedIssueType(tojobID, fromjobUID, callback) {
             "UserID": auth.UserID, 
             "Token": auth.Token, 
             "FromJobUID": fromjobUID,
-            "ToJobUID": tojobID,  // Try ToJobUID instead of ToJobID
-            "IssueType": 1002
+            "ToJobID": tojobUID,  // Try ToJobUID instead of ToJobID
+            "IssueType": issueTypeID
         }
     }).done(function(data) {
         console.log("API Response (ToJobUID):", data);
@@ -87,73 +87,16 @@ function addIssueHeaderForSelectedIssueType(tojobID, fromjobUID, callback) {
             }
         } else {
             console.log("Empty response with ToJobUID, trying with ToJobID...");
-            tryWithJobIDs(tojobID, fromjobUID, callback);
+
         }
     }).fail(function(data) {
         console.log("Failed with ToJobUID, trying with ToJobID...");
-        tryWithJobIDs(tojobID, fromjobUID, callback);
+
     });
 
     return true;
 }
 
-function tryWithJobIDs(tojobID, fromjobUID, callback) {
-    var auth = JSON.parse(sessionStorage.getItem("auth"));
-    var license = JSON.parse(sessionStorage.getItem("license"));
-    
-    // Get the job IDs (numbers) from session storage
-    var fromJobInfo = JSON.parse(sessionStorage.getItem("FromJobInfo"));
-    var toJobInfo = JSON.parse(sessionStorage.getItem("ToJobInfo"));
-    
-    var fromJobID = fromJobInfo && fromJobInfo[0] ? fromJobInfo[0].job_id : null;
-    // tojobID should already be the correct job ID number
-    
-    console.log("Trying with Job IDs:", {
-        FromJobID: fromJobID,
-        ToJobID: tojobID,
-        UserID: auth.UserID
-    });
-    
-    var url = "https://" + license.serverroot + "/api/MobileProjectsCreateMaterialIssueHeader";
-    
-    $.ajax({
-        type: "POST",
-        url: url,
-        data: {
-            "UserID": auth.UserID, 
-            "Token": auth.Token, 
-            "FromJobID": fromJobID,    // Use job ID (number)
-            "ToJobID": tojobID,       // Use job ID (number)  
-            "IssueType": 1002
-        }
-    }).done(function(data) {
-        console.log("API Response (with Job IDs):", data);
-        
-        if (data && data.length > 0) {
-            sessionStorage.setItem("StockIssueHeader", JSON.stringify(data));
-            if (callback && typeof callback === 'function') {
-                callback();
-            }
-        } else {
-            console.log("Still empty response. API parameters might be incorrect.");
-            $("#ErrorMessage").text("Unable to create stock transfer. The API parameters may be incorrect.");
-            var toastID = new bootstrap.Toast($("#ErrorDialog"));
-            toastID.show();
-            $('body').removeClass('busy');
-        }
-    }).fail(function(data) {
-        console.log("Both parameter variations failed:", data);
-        $("#ErrorMessage").text("Error creating stock transfer issue.");
-        var toastID = new bootstrap.Toast($("#ErrorDialog"));
-        toastID.show();
-        $('body').removeClass('busy');
-    });
-}
-
-function tryAlternativeEndpoint(tojobID, fromjobUID, callback) {
-    // Remove this function as we know the endpoints don't exist
-    console.log("Alternative endpoints don't exist, skipping...");
-}
 
 function addStockTransfer(destjobid, destjob_uid) {
     console.log("Stock transfer job selection fired");
@@ -200,7 +143,7 @@ function addStockTransfer(destjobid, destjob_uid) {
             sessionStorage.setItem("ToJobInfo", JSON.stringify(data));
             
             // Create the stock transfer issue header and wait for it to complete
-            addIssueHeaderForSelectedIssueType(destjobid, fromjobuid, function() {
+            addIssueHeaderForSelectedIssueType(destjob_uid, fromjobuid, function() {
                 // This callback runs AFTER the stock transfer issue is created
                 console.log("Stock transfer issue created successfully, navigating to next page...");
                 $('body').removeClass('busy');

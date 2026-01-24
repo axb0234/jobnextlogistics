@@ -1,0 +1,180 @@
+<!DOCTYPE HTML>
+<html lang="en">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <title>JobNext Logistics : Lot Details</title>
+
+    <link rel="stylesheet" type="text/css" href="styles/bootstrap.css">
+    <link rel="stylesheet" type="text/css" href="styles/style.css">
+    <link href="https://fonts.googleapis.com/css?family=Poppins:300,400,500,600,700,800,900|Roboto:300,300i,400,400i,500,500i,700,700i,900,900i&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="fonts/css/fontawesome-all.min.css">
+    <link rel="manifest" href="_manifest.json" data-pwa-version="set_in_manifest_and_pwa_js">
+    <link rel="apple-touch-icon" sizes="180x180" href="app/icons/icon-192x192.png">
+
+    <link rel="stylesheet" href="lib/jquery.mobile-1.4.5/jquery.mobile-1.4.5.min.css">
+    <script src="lib/jquery/jquery-1.12.4.min.js"></script>
+    <script src="lib/jquery.mobile-1.4.5/jquery.mobile-1.4.5.min.js"></script>
+
+    <script src="components/loader.js"></script>
+    <link rel="stylesheet" href="components/loader.css">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body class="theme-light">
+<div id="page">
+
+    <!-- Optional spinner overlay (CSS usually toggles via body.busy) -->
+    <div class="spinner overlay" id="spinner">
+        <div class="d-flex justify-content-center">
+            <span class="spinner-border text-primary" role="status" aria-hidden="true"></span>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <div class="header header-fixed header-auto-show header-logo-app">
+        <a href="#" data-back-button class="header-title header-subtitle">Back</a>
+        <a href="#" data-back-button class="header-icon header-icon-1"><i class="fas fa-arrow-left"></i></a>
+    </div>
+
+    <!-- Footer -->
+    <div id="footer-bar" class="footer-bar-5">
+        <a href="#" onclick="return landing_cmdReceiveMaterial();" class="active-nav">
+            <i data-feather="check-square" data-feather-line="1" data-feather-size="21" data-feather-color="green-dark" data-feather-bg="green-fade-light"></i>
+            <span>Receive Material</span>
+        </a>
+        <a href="#" onclick="return landing_cmdMaterialIssue();">
+            <i data-feather="file-text" data-feather-line="1" data-feather-size="21" data-feather-color="brown-dark" data-feather-bg="brown-fade-light"></i>
+            <span>Material Issue</span>
+        </a>
+        <a href="#" onclick="landing()">
+            <i data-feather="home" data-feather-line="1" data-feather-size="21" data-feather-color="blue-dark" data-feather-bg="blue-fade-light"></i>
+            <span>Home</span>
+        </a>
+    </div>
+
+    <div class="page-content">
+        <div class="page-title page-title-small">
+            <h2><a href="#" data-back-button><i class="fa fa-arrow-left"></i></a>Lot Details</h2>
+            <a href="#" data-menu="menu-main" class="bg-fade-highlight-light shadow-xl preload-img" data-src="images/jobnextsmall.png">
+                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" id="txnCountBadge">&nbsp;</span>
+                <span class="sr-only">Lot Details</span>
+            </a>
+        </div>
+
+        <div class="card header-card shape-rounded" data-card-height="150">
+            <div class="card-overlay bg-highlight opacity-95"></div>
+            <div class="card-overlay dark-mode-tint"></div>
+            <div class="card-bg preload-img" data-src="images/pictures/20s.jpg"></div>
+        </div>
+
+        <div class="card card-style">
+            <div class="card-body">
+
+                <!-- Lot context header -->
+                <div class="mb-3 p-2 rounded bg-light">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div class="me-2">
+                            <div class="fw-bold" id="ctxMaterial">Material</div>
+                            <div class="text-muted small" id="ctxJob">Job</div>
+                            <div class="small mt-1"><b>Lot:</b> <span id="ctxLotCode">-</span></div>
+                            <!-- Lot extra details (filled by lotdetail.js) -->
+                            <div class="row g-2 mt-2 small">
+                                <div class="col-6"><b>Expiry</b><br><span id="ctxExpiry">-</span></div>
+                                <div class="col-6"><b>Putaway</b><br><span id="ctxPutaway">-</span></div>
+
+                                <div class="col-6"><b>Rate</b><br><span id="ctxRate">-</span></div>
+                                <div class="col-6"><b>Currency</b><br><span id="ctxCurrency">-</span></div>
+
+                                <div class="col-12"><b>Value</b><br><span id="ctxValue">-</span></div>
+                            </div>
+
+                        </div>
+                        <div class="text-end">
+                            <div class="badge bg-success" id="ctxCurrentStock" style="font-size:14px;">&nbsp;</div>
+                            <div class="small text-muted" style="line-height:1.2;">Current Stock</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Barcode download button -->
+                <div class="mb-3">
+                    <button type="button"
+                            id="btnDownloadBarcode"
+                            data-role="none"
+                            data-enhance="false"
+                            class="btn btn-primary btn-lg font-900 shadow-s bg-blue-light w-100 d-flex align-items-center justify-content-center gap-2">
+                        <span>Download Lot Barcode</span>
+                        <i class="fa fa-qrcode" style="font-size:22px; line-height:1;"></i>
+                    </button>
+                </div>
+
+                <!-- Transactions title -->
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div class="fw-bold">Transactions</div>
+                </div>
+
+                <!-- Filter -->
+                <div class="input-style no-borders has-icon mb-2">
+                    <i class="fa fa-search"></i>
+                    <input type="text" class="form-control" id="searchTxnFilter" placeholder="Filter by type / ref / by..." autocomplete="off">
+                    <label for="searchTxnFilter" class="color-blue-dark font-10 mt-1">Filter</label>
+                </div>
+
+                <!-- Transactions list -->
+                <div class="list-group" id="txnList">
+                    <div class="text-center p-3" id="emptyHint">Loading...</div>
+                </div>
+
+                <!-- Pagination -->
+                <div class="content mb-3 mt-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div class="pagination-controls">
+                            <button id="prevPage"
+                                    class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-dark me-2"
+                                    onclick="lotdetail_changePage(-1)">
+                                Previous
+                            </button>
+                            <button id="nextPage"
+                                    class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-dark"
+                                    onclick="lotdetail_changePage(1)">
+                                Next
+                            </button>
+                        </div>
+                    </div>
+                    <div class="mt-2 small text-center" id="pagingInfo"></div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Error Toast -->
+    <div id="ErrorDialog" class="toast toast-tiny toast-top bg-red-dark" data-bs-delay="3500" data-bs-autohide="true">
+        <i class="fa fa-times me-3"></i><span id="ErrorMessage"></span>
+    </div>
+    <!-- Success Toast -->
+    <div id="SuccessDialog" class="toast toast-tiny toast-top bg-green-dark" data-bs-delay="3500" data-bs-autohide="true">
+        <i class="fa fa-check me-3"></i><span id="SuccessMessage"></span>
+    </div>
+
+
+    <script type="text/javascript" src="scripts/bootstrap.min.js"></script>
+
+    <!-- shared -->
+    <script type="text/javascript" src="scripts/api-client.js"></script>
+    <script type="text/javascript" src="scripts/qr.js"></script>
+    <script type="text/javascript" src="scripts/ui-helpers.js"></script>
+
+    <!-- this screen -->
+    <script type="text/javascript" src="scripts/lotdetail.js"></script>
+
+    <script type="text/javascript" src="scripts/custom.js"></script>
+    <script type="text/javascript" src="scripts/landing.js"></script>
+    <script type="text/javascript" src="scripts/utils.js"></script>
+
+</div>
+</body>
+</html>

@@ -147,7 +147,7 @@ function getVendorToReturnIssue(job_uid)
     $.ajax({
         type: "GET",
         url: url,
-        data: {"UserID": auth.UserID, "Token": auth.Token, "JobUID":job_uid}
+        data: {"UserID": auth.UserID, "Token": auth.Token, "JobUID":job_uid, "ALL":"1"}
         }).done(function(data) {
             // process response
             sessionStorage.setItem("VendorListForIssueReturn", JSON.stringify(data));

@@ -75,23 +75,70 @@
 
             <div class="card card-style">
                 <div class="card-body">
-                    <div class="input-style no-borders has-icon mb-4">
-                        <i class="fa fa-search"></i>
-                        <input type="text" class="form-control" id="searchstockListForStockTransfer" placeholder="Search.." onkeyup="searchstockListForStockTransfer();">
-                        <label for="searchstockListForStockTransfer" class="color-blue-dark font-10 mt-1">Search</label>
+                    <div class="d-flex align-items-stretch mb-4">
+                        <div class="input-style no-borders has-icon flex-grow-1 mb-0">
+                            <i class="fa fa-search"></i>
+                            <input type="text"
+                                class="form-control"
+                                id="searchstockListForStockTransfer"
+                                placeholder="Search.."
+                                onkeyup="searchstockListForStockTransfer();">
+                            <label for="searchstockListForStockTransfer" class="color-highlight">Search</label>
+                        </div>
+
+                        <!-- Scan Lot barcode -->
+                        <button type="button"
+                                id="btnScanLotSearchTransferEdit"
+                                data-role="none"
+                                data-enhance="false"
+                                class="btn btn-xxs rounded-s shadow-s border-blue-dark bg-blue-dark ms-2 d-flex align-items-center justify-content-center"
+                                style="width:48px; min-width:48px; height:48px; padding:0;">
+                            <i class="fa fa-qrcode" style="font-size:30px; line-height:1; display:block;"></i>
+                        </button>
                     </div>
+
                     <p class="mb-1">
                         <div class="list-group" id="FromJobInfoForIssueForEdit"></div>
                     </p>
                     <p class="mb-1">
                         <div class="list-group" id="ToJobInfoForIssueForEdit"></div>
                     </p>                    
-                    <p class="mb-1">
-                        <div class="list-group" id="StockIssueHeaderInfoForEdit"></div>
-                    </p> 
-                    <p class="mb-1">
-                        <div class="list-group" id="StockIssueDetailsForEdit"></div>
-                    </p>                          
+                    <div class="list-group" id="StockIssueHeaderInfoForEdit"></div>
+
+                    <!-- Next Step (compact + muted) -->
+                    <div class="card card-style mt-2 mb-2">
+                        <div class="content py-2">
+                            <div class="d-flex align-items-start">
+                                <i class="fa fa-info-circle color-blue-dark me-2 mt-1"></i>
+                                <div class="flex-grow-1">
+                                    <div class="font-14 font-700 mb-1">Next step</div>
+                                    <div class="font-11 opacity-70 mb-2">
+                                        After adding items, request approval for this Issue Note.
+                                    </div>
+                                    <div class="row g-2">
+                                        <div class="col-12 col-sm-6">
+                                            <button type="button"
+                                                    id="btnBackToIssueList"
+                                                    class="btn btn-sm shadow-s bg-blue-light text-white w-100">
+                                                Issue Notes <i class="fa fa-list ms-1"></i>
+                                            </button>
+                                        </div>
+
+                                        <div class="col-12 col-sm-6">
+                                            <button type="button"
+                                                    id="btnRequestIssueApproval"
+                                                    class="btn btn-sm shadow-s bg-green-dark text-white w-100">
+                                                Request Approval <i class="fa fa-circle-check ms-1"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="list-group" id="StockIssueDetailsForEdit"></div>
+                   
                     <p class="mb-1">
                         <div class="list-group" id="StockListForEdit"></div>
                     </p>                                    
@@ -113,6 +160,8 @@
     <div id="ErrorDialog" class="toast toast-tiny toast-top bg-red-dark" data-bs-delay="3000" data-bs-autohide="true"><i class="fa fa-times me-3"></i><span id="ErrorMessage"></span></div>
 
     <script type="text/javascript" src="scripts/bootstrap.min.js"></script>
+    <script type="text/javascript" src="scripts/qr.js"></script>
+    <script type="text/javascript" src="scripts/issuelist.js"></script>
     <script type="text/javascript" src="scripts/editStockTransfer.js"></script>
     <script type="text/javascript" src="scripts/custom.js"></script>
     <script type="text/javascript" src="scripts/landing.js"></script>

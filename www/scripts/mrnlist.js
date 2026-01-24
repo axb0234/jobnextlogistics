@@ -2,6 +2,23 @@ let currentData = [];
 let currentPage = 1;
 const PAGE_SIZE = 5;
 
+// Force reload MRN list when returning to this page (back/forward cache)
+window.addEventListener("pageshow", function () {
+  const force = sessionStorage.getItem("mrnListDirty") === "1";
+  const urlHasRefresh = new URLSearchParams(window.location.search).get("refresh") === "1";
+
+  if (force || urlHasRefresh) {
+    sessionStorage.removeItem("mrnListDirty");
+    loadData(); // re-fetch MRNs
+  }
+});
+
+// When app resumes from background
+document.addEventListener("resume", function () {
+  loadData();
+}, false);
+
+
 document.addEventListener('deviceready', function() {
     window.deviceIsReady = true;
     console.log("Device is ready");
@@ -16,10 +33,177 @@ function getApiUrl() {
     return "https://" + license.serverroot + "/api/MobileProjectsGetMRNList";
 }
 
+function api_getPOInfoByCode(poCode) {
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license"));
+
+    var url = "https://" + license.serverroot + "/api/mobileprojectsgetpoinfobycode";
+    var payload = { "UserID": auth.UserID, "Token": auth.Token, "POCODE": poCode };
+
+    // Try GET first, then POST fallback (in case server is configured differently)
+    var d = $.Deferred();
+
+    $.ajax({ type: "GET", url: url, data: payload, timeout: 30000 })
+        .done(function (data) { d.resolve(data); })
+        .fail(function (jqXHR) {
+            $.ajax({ type: "POST", url: url, data: payload, timeout: 30000 })
+                .done(function (data) { d.resolve(data); })
+                .fail(function (jqXHR2) { d.reject(jqXHR2); });
+        });
+
+    return d.promise();
+}
+
+function mapJobFromPOInfo(x) {
+    return [{
+        job_id: x.job_id || null,
+        job_uid: x.job_uid || null,
+        job_code: x.job_code || "",
+        short_description: x.JobName || "",
+        status_desc: "Active",
+        Zone: "",
+        type_description: ""
+    }];
+}
+
+function mapVendorFromPOInfo(x) {
+    return [{
+        vendor_id: x.vendor_id || null,
+        vendor_uid: x.vendor_uid || null,
+        vendor_code: x.vendor_code || "",
+        vendor_description: x.vendor_description || "",
+        company_code: "",
+        company_desc: "",
+        company_region: ""
+    }];
+}
+
+async function mrnlist_scanPOAndOpen() {
+    try {
+        if (!window.jnQr || typeof window.jnQr.scanText !== "function") {
+            $("#ErrorMessage").text("QR/Barcode scanner not available.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return;
+        }
+
+        // 1) Scan
+        const scannedText = await window.jnQr.scanText({ prompt: "Scan PO QR/Barcode" });
+
+        // 2) Extract PO code (supports "PO:PO/..." format or raw)
+        let poCode = scannedText;
+        if (window.jnQr && typeof window.jnQr.parseQrText === "function") {
+            const parsed = window.jnQr.parseQrText(scannedText);
+            if (parsed && parsed.entityType === "PO" && parsed.entityCode) {
+                poCode = parsed.entityCode;
+            }
+        }
+        poCode = String(poCode || "").replace(/\s+/g, " ").trim();
+
+        if (!poCode) return;
+
+        $('body').addClass('busy');
+
+        // 3) Resolve PO → Job/Vendor/PO info
+        const data = await api_getPOInfoByCode(poCode);
+
+        if (!Array.isArray(data) || data.length === 0) {
+            $('body').removeClass('busy');
+            $("#ErrorMessage").text("Scanned code is not a valid PO.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return;
+        }
+
+        const x = data[0];
+        if (!x.job_uid || !x.vendor_uid || !x.po_uid) {
+            $('body').removeClass('busy');
+            $("#ErrorMessage").text("Scanned code is not a valid PO.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return;
+        }
+
+        // 4) Pre-fill what polistForVendor.html expects
+        sessionStorage.setItem("POListForVendor", JSON.stringify(data));
+        sessionStorage.setItem("JobInfo", JSON.stringify(mapJobFromPOInfo(x)));
+        sessionStorage.setItem("VendorInfo", JSON.stringify(mapVendorFromPOInfo(x)));
+
+        // 5) Redirect with params + auto-search PO code
+        window.location.href =
+            "polistForVendor.html?jobuid=" + encodeURIComponent(x.job_uid) +
+            "&vendoruid=" + encodeURIComponent(x.vendor_uid) +
+            "&pocode=" + encodeURIComponent(x.po_code || poCode);
+
+    } catch (e) {
+        $('body').removeClass('busy');
+
+        // Ignore cancel
+        if (e && e.code === "CANCELLED") return;
+
+        $("#ErrorMessage").text("Unable to open PO from scanned code.");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+        console.error("Scan PO error:", e);
+    }
+}
+
+
 $(document).ready(function() {
     console.log("MRN list page ready!");
     loadData();
+
+    // Scan button hook
+   $(document).off("click", "#btnScanMRNSearch").on("click", "#btnScanMRNSearch", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        mrnlist_scanToSearch();
+    });
+
+     $(document).off("click", "#btnScanPO").on("click", "#btnScanPO", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        mrnlist_scanPOAndOpen();
+    });
+
 });
+
+
+async function mrnlist_scanToSearch() {
+    try {
+        if (!window.jnQr || typeof window.jnQr.scanText !== "function") {
+            $("#ErrorMessage").text("QR scanner not available.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return;
+        }
+
+        // Open camera and scan
+        const scannedText = await window.jnQr.scanText({
+            prompt: "Scan MRN QR code"
+        });
+
+        // If QR is like "MRN:MRN/PO/..." then extract only the code
+        let code = scannedText;
+        if (window.jnQr && typeof window.jnQr.parseQrText === "function") {
+            const parsed = window.jnQr.parseQrText(scannedText);
+            if (parsed && parsed.entityType === "MRN" && parsed.entityCode) {
+                code = parsed.entityCode;
+            }
+        }
+        code = (code || "").trim();
+
+        if (!code) return;
+
+        // Put into search box and trigger the existing filter
+        $("#searchMRNReqList").val(code);
+        searchMRNReqList();
+
+    } catch (e) {
+        // Cancel is expected sometimes; only show message for real failures
+        const msg = (e && e.code === "CANCELLED") ? "" : "Failed to scan QR.";
+        if (msg) {
+            $("#ErrorMessage").text(msg);
+            new bootstrap.Toast($("#ErrorDialog")).show();
+        }
+    }
+}
+
 
 function loadData() {
     $('body').addClass('busy');
@@ -34,9 +218,9 @@ function loadData() {
             "Token": auth.Token 
         }
     }).done(function(data) {
-        const excludeMRNIds = ["47184", "47185", "47186", "47188", "47192", "47193"];
+        /*const excludeMRNIds = ["47184", "47185", "47186", "47188", "47192", "47193"];
         
-        data = data.filter(item => !excludeMRNIds.includes(item.mrn_id));
+        data = data.filter(item => !excludeMRNIds.includes(item.mrn_id));*/
         
         const uniqueMRNs = {};
         

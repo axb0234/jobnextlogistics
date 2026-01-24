@@ -5,7 +5,7 @@ function onDeviceReady() {
 }
 
 $(document).ready(function() {
-    console.log("approval page ready!");
+    console.log("addMRN page ready!");
     
     // Get URL parameters
     var queryString = window.location.search;
@@ -14,6 +14,16 @@ $(document).ready(function() {
     var po_uid = urlParams.get('po_uid');
     
     console.log("URL parameters - mrnuid:", mrnuid, "po_uid:", po_uid);
+
+    $("#btnBackToMRNList").on("click", function () {
+        sessionStorage.setItem("mrnListDirty", "1");
+        window.location.href = "mrnlist.html?refresh=1";
+    });
+
+    $("#btnRequestMRNApproval").on("click", function () {
+        requestMRNApprovalFromAddMRN();
+    });
+
     
     try {
         var jInfo = JSON.parse(sessionStorage.getItem("JobInfo") || '[]');
@@ -39,6 +49,9 @@ $(document).ready(function() {
         
         var pouid = poInfo[0].po_uid;
         var mrnuid = mrnInfo[0].MRNUID;
+
+       
+
         
         // Fixed: Use forEach instead of map
         if (Array.isArray(jInfo)) {
@@ -143,6 +156,64 @@ $(document).ready(function() {
         toastID.show();
     }
 });
+
+function showError(msg) {
+    $("#ErrorMessage").text(msg || "Unknown Error.");
+    var toast = new bootstrap.Toast($("#ErrorDialog"));
+    toast.show();
+}
+
+function showSuccess(msg) {
+    $("#SuccessMessage").text(msg || "Done.");
+    var toast = new bootstrap.Toast($("#SuccessDialog"));
+    toast.show();
+}
+
+function renderPOItemsForMRN(poItems) {
+    var putawaylocationlist = JSON.parse(sessionStorage.getItem("PutAwayLocationsList") || "[]");
+    var rejectedreasonlist = JSON.parse(sessionStorage.getItem("RejectedReasonList") || "[]");
+
+    $("#POItems").empty();
+
+    var rendered = 0;
+    (poItems || []).forEach(function (k) {
+        var html = convertPOItemsForMRNToList(k, putawaylocationlist, rejectedreasonlist);
+        if (html) {
+            $("#POItems").append(html);
+            rendered++;
+        }
+    });
+
+    if (rendered === 0) {
+        $("#POItems").html(
+            '<div class="card card-style"><div class="content mb-0">' +
+            '<p class="mb-0 font-13 opacity-70"><i class="fa fa-circle-check me-2 color-green-dark"></i>' +
+            'All items are already received into this MRN.</p>' +
+            '</div></div>'
+        );
+    }
+}
+
+
+
+// Delegated handler (works even if jQuery Mobile re-renders/enhances DOM)
+$(document).off("click.receiveBalance", "#btnReceiveBalance")
+  .on("click.receiveBalance", "#btnReceiveBalance", function (e) {
+    e.preventDefault();
+
+    // Resolve context at click time (more reliable than closure vars)
+    var poInfo = JSON.parse(sessionStorage.getItem("PurchaseOrderInfo") || "[]");
+    var mrnInfo = JSON.parse(sessionStorage.getItem("MRNHeader") || "[]");
+
+    var pouid = poInfo && poInfo[0] ? poInfo[0].po_uid : null;
+    var mrnuid = mrnInfo && mrnInfo[0] ? mrnInfo[0].MRNUID : null;
+
+    console.log("Receive Balance clicked:", { pouid: pouid, mrnuid: mrnuid });
+
+    receivePOBalance(pouid, mrnuid);
+});
+
+
 function convertMRNDetailsToList(mrnapp)
 {
     var ls =
@@ -170,7 +241,7 @@ function convertMRNDetailsToList(mrnapp)
         '<div class="divider divider-margins w-100 mt-2 mb-2"></div>';             
     return ls;    
 }
-function getMRNDetails(mrnuid)
+function getMRNDetails(mrnuid, onDone)
 {
     console.log("Add MRN fired");
     $('body').addClass('busy');
@@ -178,28 +249,30 @@ function getMRNDetails(mrnuid)
     var auth = JSON.parse(sessionStorage.getItem("auth"));
     var license = JSON.parse(sessionStorage.getItem("license"));
     var url = "https://" + license.serverroot + "/api/MobileProjectsGetMRNDetails";
-    // now we will authenticate the user
+
     $.ajax({
         type: "GET",
         url: url,
         data: {"MRNUID": mrnuid,"UserID": auth.UserID, "Token": auth.Token }
     }).done(function(data) {
-        // process response
-        //alert("got po items");
         console.log(data);
         sessionStorage.setItem("MRNDetailsList", JSON.stringify(data));
+
+        if (typeof onDone === "function") {
+            onDone(data);
+        }
     }).fail(function(data) {
         console.log(data);
         $("#ErrorMessage").text("Unknown Error.");
         var toastID = new bootstrap.Toast($("#ErrorDialog"));
-
         toastID.show();
     }).always(function() {
-        // turn off the spinner
         $('body').removeClass('busy');
     });
+
     return true;
 }
+
 
 function getPOItemsForMRN(pouid, mrnuid) {
     console.log("getPOItemsForMRN called with pouid:", pouid, "mrnuid:", mrnuid);
@@ -275,6 +348,67 @@ function getPOItemsForMRN(pouid, mrnuid) {
     });
     return true;
 }
+
+function renderMRNDetailsList(mrnDetails) {
+    $("#MRNDetailsList").empty();
+    (mrnDetails || []).forEach(function (k) {
+        $("#MRNDetailsList").append(convertMRNDetailsToList(k));
+    });
+}
+
+
+function receivePOBalance(pouid, mrnuid) {
+    if (!pouid || !mrnuid) {
+        showError("Missing PO/MRN context. Please reopen the MRN.");
+        return false;
+    }
+
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license"));
+    var url = "https://" + license.serverroot + "/api/MobileProjectsReceivePOBalance";
+
+    $('body').addClass('busy');
+
+    // prevent double-tap
+    $("#btnReceiveBalance").prop("disabled", true).addClass("disabled");
+
+    $.ajax({
+        type: "GET",
+        url: url,
+        data: {
+            "POUID": pouid,
+            "MRNUID": mrnuid,
+            "UserID": auth.UserID,
+            "Token": auth.Token
+        }
+    }).done(function (data) {
+        // store + render PO items (now includes inMRN=1 status rows, see next section)
+        sessionStorage.setItem("POItemsForMRN", JSON.stringify(data));
+        renderPOItemsForMRN(data);
+
+        // refresh MRN details list so the “MRN items” section is also accurate
+        getMRNDetails(mrnuid, function (mrnDetails) {
+            renderMRNDetailsList(mrnDetails);
+        });
+
+        showSuccess("PO balance received into this MRN.");
+    }).fail(function (xhr) {
+        console.log(xhr);
+        showError("Unable to receive PO balance. Please verify PO/MRN and try again.");
+
+        // re-enable on failure
+        $("#btnReceiveBalance").prop("disabled", false).removeClass("disabled");
+    }).always(function () {
+        $('body').removeClass('busy');
+    });
+
+    return true;
+}
+
+
+
+
+
 function convertMRNInfoToList(mrnapp)
 {
     var vendorrefno = sessionStorage.getItem("VendorRefNo");   
@@ -340,37 +474,137 @@ function updateMRNHeader(mrnid)
     });
     return true;
 }
-function convertPOItemsForMRNToList(app,putawaylocationlist,rejectedreasonlist)
-{
-    if (app.inMRN == 0)
-    {
-        var ls =
-            '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.po_item_id + '" role="button" aria-expanded="false" aria-controls="' + app.po_item_id + '">' +
-            '<div class="d-flex w-100 justify-content-between">' +
-            '<h5 class="mb-1">' + app.material_code +'</h5>' +
-            '<class="d-flex w-100 justify-content-end">' ;
-            ls = ls+ '<small>'+app.OrderingUOM+'</small>';
-            ls = ls+'</div>'+
-            '<div class="d-flex w-100 justify-content-between">' +
-            '<div><small>' + app.material_description +'</small></div>';   
-            ls = ls + '</div></a>' + '<div class="collapse" id="app_' + app.po_item_id + '"><div class="card card-style"><div class="content"><div class="row mb-0">' + 
-            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' + 
-            '<div class="col-6"><p class="font-15 font-700 color-theme">Qty Ordered</p></div><div class="col-6"><p class="font-13 color-theme">' + app.QtyOrdered + '</p></div>' +
-            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' + 
-            '<div class="col-6"><p class="font-15 font-700 color-theme">Qty Delivered For This PO </p></div><div class="col-6"><p class="font-13 color-theme">' + app.QtyTotalDelivered + '</p></div>' +
-            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>'+
-            '<div class="col-6"><p class="font-15 font-700 color-theme">Qty Delivered</p></div><div class="col-6"><p class="font-15 font-700 color-theme"><input type="name" size="10" placeholder=0 id="qty_delivered_'+ app.po_item_id+'" onchange="updateRejectedQty('+ app.po_item_id+')"></p></div>'+  
-            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>'+
-            '<div class="col-6"><p class="font-15 font-700 color-theme">Qty Accepted</p></div><div class="col-6"><p class="font-15 font-700 color-theme"><input type="name" size="10" placeholder=0 id="qty_accepted_'+ app.po_item_id+'" onchange="updateRejectedQty('+ app.po_item_id+')"></p></div>'+ 
-            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>'+        
-            '<div class="col-6"><p class="font-15 font-700 color-theme">Qty Rejected</p></div><div class="col-6"><p class="font-15 font-700 color-theme"><input type="name" size="10" placeholder=0 id="qty_rejected_'+ app.po_item_id+'"></p></div>'+ dropdownmenu_putawaylocation(putawaylocationlist)+ rejectedreason(rejectedreasonlist); 
-            ls = ls+'<div class="divider divider-margins w-100 mt-2 mb-2"></div>';
-            ls = ls+'<div class="col-6"><p class="font-15 font-700 color-theme">Rejected Notes</p></div>'+
-            '<div class="col-6"><p class="font-15 font-700 color-theme"><input type="name" size="15" id="rejected_notes_'+ app.po_item_id+'"></p></div><div class="divider divider-margins w-100 mt-2 mb-2"></div>';
-            ls = ls + '<a href="#" onclick="saveMRNDetail('+ app.po_item_id +')" class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-blue-light  bg-blue-dark" target="_blank">Save</a>';             
+
+function convertPOItemsForMRNToList(app, putawaylocationlist, rejectedreasonlist) {
+    if (!app) return "";
+
+    var inMRN = parseInt(app.inMRN || "0", 10) === 1;
+
+    var ordered = parseFloat(app.QtyOrdered || "0") || 0;
+    var recvdApproved = parseFloat(app.QtyRecvdAndApproved || "0") || 0;
+    var acceptedApproved = parseFloat(app.QtyAcceptedAndApproved || "0") || 0;
+
+    var deliveredNA = parseFloat(app.QtyDeliveredNotApproved || "0") || 0;
+    var acceptedNA = parseFloat(app.QtyAcceptedNotApproved || "0") || 0;
+    var rejectedNA = Math.max(0, deliveredNA - acceptedNA);
+
+    var balance = parseFloat(app.BalanceAvailable || "0") || 0;
+
+    var uom = app.StockingUOM || app.OrderingUOM || "";
+    var statusBadge = inMRN
+        ? '<span class="badge bg-success">In MRN</span>'
+        : '<span class="badge bg-secondary">Pending</span>';
+
+    var collapseId = "app_" + app.po_item_id;
+
+    var ls =
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" ' +
+        'data-bs-toggle="collapse" href="#' + collapseId + '" role="button" aria-expanded="false" aria-controls="' + collapseId + '">' +
+            '<div class="d-flex w-100 justify-content-between align-items-start">' +
+                '<div>' +
+                    '<h5 class="mb-1">' + (app.material_code || "") + '</h5>' +
+                    '<div><small>' + (app.material_description || "") + '</small></div>' +
+                '</div>' +
+                '<div class="text-end">' +
+                    statusBadge +
+                    '<div class="mt-1"><small>' + uom + '</small></div>' +
+                '</div>' +
+            '</div>' +
+        '</a>' +
+
+        '<div class="collapse" id="' + collapseId + '">' +
+            '<div class="card card-style">' +
+                '<div class="content">' +
+                    '<div class="row mb-0">' +
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Qty Ordered</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme">' + ordered + '</p></div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Received (Approved)</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme">' + recvdApproved + '</p></div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Accepted (Approved)</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme">' + acceptedApproved + '</p></div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">In this MRN (Delivered)</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme">' + deliveredNA + '</p></div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">In this MRN (Accepted)</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme">' + acceptedNA + '</p></div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">In this MRN (Rejected)</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme">' + rejectedNA + '</p></div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Balance Available</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme">' + balance + '</p></div>';
+
+    // If pending, show your existing editable controls (same IDs/calls you already use)
+    if (!inMRN) {
+        ls +=
+            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+            '<div class="col-6"><p class="font-15 font-700 color-theme">Qty Delivered</p></div>' +
+            '<div class="col-6"><p class="font-13 color-theme"><input type="number" class="form-control" id="qty_del_' + app.po_item_id + '" value="0"></p></div>' +
+
+            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+            '<div class="col-6"><p class="font-15 font-700 color-theme">Qty Accepted</p></div>' +
+            '<div class="col-6"><p class="font-13 color-theme"><input type="number" class="form-control" id="qty_acc_' + app.po_item_id + '" value="0"></p></div>' +
+
+            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+            '<div class="col-6"><p class="font-15 font-700 color-theme">Qty Rejected</p></div>' +
+            '<div class="col-6"><p class="font-13 color-theme"><input type="number" class="form-control" id="qty_rej_' + app.po_item_id + '" value="0" readonly></p></div>' +
+
+            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+            '<div class="col-6"><p class="font-15 font-700 color-theme">PutAway Location</p></div>' +
+            '<div class="col-6"><p class="font-13 color-theme">' +
+                '<select class="form-select" id="putaway_' + app.po_item_id + '">' +
+                    (putawaylocationlist || []).map(function (p) {
+                        return '<option value="' + p.location_id + '">' + p.location_desc + '</option>';
+                    }).join('') +
+                '</select>' +
+            '</p></div>' +
+
+            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+            '<div class="col-6"><p class="font-15 font-700 color-theme">Rejected Reason</p></div>' +
+            '<div class="col-6"><p class="font-13 color-theme">' +
+                '<select class="form-select" id="rej_reason_' + app.po_item_id + '">' +
+                    (rejectedreasonlist || []).map(function (r) {
+                        return '<option value="' + r.reason_id + '">' + r.reason_desc + '</option>';
+                    }).join('') +
+                '</select>' +
+            '</p></div>' +
+
+            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+            '<div class="col-6"><p class="font-15 font-700 color-theme">Rejected Notes</p></div>' +
+            '<div class="col-6"><p class="font-13 color-theme"><input type="text" class="form-control" id="rej_notes_' + app.po_item_id + '" value=""></p></div>' +
+
+            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+            '<a href="#" onclick="return saveMRNItem(\'' + app.po_item_id + '\');" ' +
+            'class="btn btn-xxs mb-1 rounded-s text-uppercase font-900 shadow-s border-blue-light bg-blue-dark" target="_blank">Save</a>';
+    } else {
+        // If already in MRN, show a subtle hint
+        ls +=
+            '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+            '<div class="col-12"><p class="font-12 opacity-70 mb-0">' +
+            '<i class="fa fa-circle-check me-2 color-green-dark"></i>Item already added to this MRN.</p></div>';
     }
-    return  ls;    
+
+    ls +=
+                    '</div>' + // row
+                '</div>' +     // content
+            '</div>' +         // card
+        '</div>';              // collapse
+
+    return ls;
 }
+
+
+
 function updateRejectedQty(poitemid) {
     var qtyDelivered = parseFloat($("#qty_delivered_"+poitemid).val()) || 0;
     var qtyAccepted = parseFloat($("#qty_accepted_"+poitemid).val()) || 0;
@@ -670,7 +904,8 @@ function searchPOItem()
     var rejectedreasonlist = JSON.parse(sessionStorage.getItem("RejectedReasonList"));
 
     $("#POItems").empty();
-    var aList = JSON.parse(sessionStorage.getItem("POItems"));
+    var aList = JSON.parse(sessionStorage.getItem("POItemsForMRN") || "[]");
+
     aList.map(
         function(k, v) {
             if (k.material_code.toLowerCase().indexOf(value) > -1 ||
@@ -679,4 +914,65 @@ function searchPOItem()
         }
     );
 
+}
+
+// --- Next-step buttons (delegate binding so it works with jQuery Mobile) ---
+$(document).off("click", "#btnBackToMRNList").on("click", "#btnBackToMRNList", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    // Force MRN list to refresh when it opens
+    sessionStorage.setItem("mrnlist_refresh", "1");
+    window.location.href = "mrnlist.html?refresh=1";
+});
+
+$(document).off("click", "#btnRequestMRNApproval").on("click", "#btnRequestMRNApproval", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    requestMRNApprovalFromAddMRN();
+});
+
+
+function requestMRNApprovalFromAddMRN() {
+  const auth = JSON.parse(sessionStorage.getItem("auth") || "{}");
+  const license = JSON.parse(sessionStorage.getItem("license") || "{}");
+  const mrnInfo = JSON.parse(sessionStorage.getItem("MRNHeader") || "[]");
+
+  if (!mrnInfo.length) {
+    $("#ErrorMessage").text("MRN header not found. Please go back and open the MRN again.");
+    new bootstrap.Toast($("#ErrorDialog")).show();
+    return;
+  }
+
+  const mrnId = mrnInfo[0].MRNID;
+  const mrnCode = mrnInfo[0].MRNCode;
+
+  if (!mrnId || !mrnCode) {
+    $("#ErrorMessage").text("MRN details missing (MRNID/MRNCode).");
+    new bootstrap.Toast($("#ErrorDialog")).show();
+    return;
+  }
+
+  $("body").addClass("busy");
+
+  $.ajax({
+    type: "POST",
+    url: "https://" + license.serverroot + "/api/MobileProjectsCreateMRNApprovalRequest",
+    data: {
+      Code: mrnCode,
+      MRNID: mrnId,
+      UserID: auth.UserID,
+      Token: auth.Token
+    }
+  }).done(function () {
+    sessionStorage.setItem("mrnListDirty", "1");
+    window.location.href = "mrnlist.html?refresh=1";
+  }).fail(function (jqXHR) {
+    console.log(jqXHR);
+    $("#ErrorMessage").text("Failed to request approval. Please try again.");
+    new bootstrap.Toast($("#ErrorDialog")).show();
+  }).always(function () {
+    $("body").removeClass("busy");
+  });
 }

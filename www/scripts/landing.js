@@ -16,15 +16,29 @@ function landing_cmdReceiveMaterial() {
     return true;
 }
 
+function landing_cmdLots() {
+    window.location.href = "lotlist.html";
+    return true;
+}
+
+
 function landing_cmdStockReport() {
     window.location.href = "stockreport.html";
     return true;
 }
 
 function landing_cmdLocationQuery() {
-    window.location.href = "location-query.html";
+    // NEW: Location Query -> Location List screen
+    window.location.href = "locationlist.html";
     return true;
 }
+
+function landing_cmdStockReturn() {
+    // NEW: Stock Return list screen (to be created)
+    window.location.href = "stockreturn.html";
+    return true;
+}
+
 
 function landing_cmdWareHousemap() {
     window.location.href = "warehousemap.html";

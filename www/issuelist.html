@@ -76,11 +76,24 @@
 
             <div class="card card-style">
                 <div class="card-body">
-                    <div class="input-style no-borders has-icon mb-4">
-                        <i class="fa fa-search"></i>
-                        <input type="text" class="form-control" id="searchIssueList" placeholder="Search.." onkeyup="searchIssueList();">
-                        <label for="searchIssueList" class="color-blue-dark font-10 mt-1">Search</label>
+                    <div class="d-flex align-items-stretch mb-2">
+                        <!-- Search -->
+                        <div class="input-style no-borders has-icon flex-grow-1 mb-0">
+                            <i class="fa fa-search"></i>
+                            <input type="text" class="form-control" id="searchIssueList" placeholder="Search.." onkeyup="searchIssueList();">
+                            <label for="searchIssueList" class="color-blue-dark font-10 mt-1">Search</label>
+                        </div>
+
+                        <!-- Scan Issue QR -->
+                        <button type="button"
+                                id="btnScanIssueSearch"
+                                data-role="none" data-enhance="false"
+                                class="btn btn-xxs rounded-s shadow-s border-blue-dark bg-blue-dark ms-2 d-flex align-items-center justify-content-center"
+                                style="width:48px; min-width:48px; height:48px; padding:0;">
+                            <i class="fa fa-qrcode" style="font-size:30px; line-height:1; display:block;"></i>
+                        </button>
                     </div>
+
                     <div>
                         <button type="button" class="btn btn-primary btn-lg font-900 shadow-s   bg-blue-light" type="button" id ="addMRN" onclick="return landing_addMRNForJob();">Add Material Issue</button>
                     </div>                      
@@ -91,16 +104,22 @@
 <div class="d-flex justify-content-between align-items-center mt-3">
     
      <div class="pagination-controls">
-            <button id="prevPage" 
-                    class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-dark me-2" 
-                    onclick="changePage(-1)">
-                Previous
-            </button>
-            <button id="nextPage" 
-                    class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-dark" 
-                    onclick="changePage(1)">
-                Next
-            </button>
+            <button id="prevPage"
+        type="button"
+        data-role="none" data-enhance="false"
+        class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-dark me-2"
+        onclick="changePage(-1)">
+    Previous
+</button>
+
+<button id="nextPage"
+        type="button"
+        data-role="none" data-enhance="false"
+        class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-dark"
+        onclick="changePage(1)">
+    Next
+</button>
+
         </div>
 </div>
                 </div>
@@ -121,6 +140,7 @@
     <div id="ErrorDialog" class="toast toast-tiny toast-top bg-red-dark" data-bs-delay="3000" data-bs-autohide="true"><i class="fa fa-times me-3"></i><span id="ErrorMessage"></span></div>
 
     <script type="text/javascript" src="scripts/bootstrap.min.js"></script>
+    <script type="text/javascript" src="scripts/qr.js"></script>
     <script type="text/javascript" src="scripts/issuelist.js"></script>
     <script type="text/javascript" src="scripts/custom.js"></script>
     <script type="text/javascript" src="scripts/landing.js"></script>

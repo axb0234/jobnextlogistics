@@ -1,52 +1,83 @@
-$(document).ready(function() {
-    console.log("approval page ready!");
+// ------------------------------
+// Job List for MRN - Pagination
+// ------------------------------
+let joblist_all = [];
+let joblist_filtered = [];
+let joblist_pageSize = 15;      // change to 10/20 if you want
+let joblist_currentPage = 1;
 
-    var aList = JSON.parse(sessionStorage.getItem("jobListForMRN"));
-    console.log(aList);
-    
-    
-    $('#jobsListForMRN').empty();
-    if (aList.length === 0) {
-        $('#jobsListForMRN').append('<div class="text-center p-3">No records found</div>');
-    } else {
-        aList.forEach(item => {
-            $('#jobsListForMRN').append(convertJobToList(item));
-        });
-    }
-    
-    
-    $("#jobCountForMRN").text(aList.length);
+$(document).ready(function () {
+    joblist_all = JSON.parse(sessionStorage.getItem("jobListForMRN") || "[]");
+    joblist_filtered = joblist_all.slice();
+
+    $("#jobCountForMRN").text(joblist_filtered.length);
+
+    // pager button hooks
+    $("#btnJobPrev").off("click").on("click", function () { joblist_changePage(-1); });
+    $("#btnJobNext").off("click").on("click", function () { joblist_changePage(1); });
+
+    // initial render
+    joblist_renderPage(1);
 });
 
-function searchListForMRN() {
-    var value = $("#searchListForMRN").val().toLowerCase();
-    var aList = JSON.parse(sessionStorage.getItem("jobListForMRN"));
+function joblist_totalPages() {
+    const n = joblist_filtered.length;
+    return Math.max(1, Math.ceil(n / joblist_pageSize));
+}
 
-    var filteredData = aList.filter(k => 
-        k.job_code.toLowerCase().indexOf(value) > -1 || 
-        k.bu_description.toLowerCase().indexOf(value) > -1 ||
-        k.type_description.toLowerCase().indexOf(value) > -1 ||
-        k.status_desc.toLowerCase().indexOf(value) > -1 ||
-        k.short_description.toLowerCase().indexOf(value) > -1 ||
-        k.Zone.toLowerCase().indexOf(value) > -1 ||
-        k.contract_code.toLowerCase().indexOf(value) > -1 ||
-        k.customer_code.toLowerCase().indexOf(value) > -1 ||
-        k.customer_description.toLowerCase().indexOf(value) > -1
+function joblist_changePage(delta) {
+    joblist_renderPage(joblist_currentPage + delta);
+}
+
+function joblist_renderPage(page) {
+    const totalPages = joblist_totalPages();
+
+    // clamp
+    joblist_currentPage = Math.min(Math.max(1, page), totalPages);
+
+    const start = (joblist_currentPage - 1) * joblist_pageSize;
+    const end = start + joblist_pageSize;
+    const pageItems = joblist_filtered.slice(start, end);
+
+    $("#jobsListForMRN").empty();
+
+    if (joblist_filtered.length === 0) {
+        $("#jobsListForMRN").append('<div class="text-center p-3">No records found</div>');
+    } else {
+        pageItems.forEach(item => $("#jobsListForMRN").append(convertJobToList(item)));
+    }
+
+    // update badge count (filtered count)
+    $("#jobCountForMRN").text(joblist_filtered.length);
+
+    // update pager UI
+    $("#jobPagerInfo").text(`Page ${joblist_currentPage}/${totalPages}`);
+
+    $("#btnJobPrev").prop("disabled", joblist_currentPage <= 1 || joblist_filtered.length === 0);
+    $("#btnJobNext").prop("disabled", joblist_currentPage >= totalPages || joblist_filtered.length === 0);
+}
+
+function searchListForMRN() {
+    const value = ($("#searchListForMRN").val() || "").toString().toLowerCase();
+
+    const s = (x) => (x === null || x === undefined) ? "" : x.toString().toLowerCase();
+
+    joblist_filtered = joblist_all.filter(k =>
+        s(k.job_code).includes(value) ||
+        s(k.bu_description).includes(value) ||
+        s(k.type_description).includes(value) ||
+        s(k.status_desc).includes(value) ||
+        s(k.short_description).includes(value) ||
+        s(k.Zone).includes(value) ||
+        s(k.contract_code).includes(value) ||
+        s(k.customer_code).includes(value) ||
+        s(k.customer_description).includes(value)
     );
 
-    // Clear and repopulate the list with filtered results
-    $('#jobsListForMRN').empty();
-    if (filteredData.length === 0) {
-        $('#jobsListForMRN').append('<div class="text-center p-3">No records found</div>');
-    } else {
-        filteredData.forEach(item => {
-            $('#jobsListForMRN').append(convertJobToList(item));
-        });
-    }
-    
-    // Update the count
-    $("#jobCountForMRN").text(filteredData.length);
+    // reset to first page on new search
+    joblist_renderPage(1);
 }
+
 function convertJobToList(app) {
 
     var ls =

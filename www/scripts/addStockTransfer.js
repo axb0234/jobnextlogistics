@@ -42,13 +42,14 @@ $(document).ready(function() {
     }
 
     // Populate job information first
-    jFromInfo.map(function(k, v) {
-        $('#FromJobInfoForIssue').append(convertJobInfoToList(k));
-    });
-    
-    jToInfo.map(function(k, v) {
-        $('#ToJobInfoForIssue').append(convertJobInfoToList(k));
-    });   
+        jFromInfo.map(function(k, v) {
+            $('#FromJobInfoForIssue').append(convertJobInfoToListRole(k, "Source"));
+        });
+
+        jToInfo.map(function(k, v) {
+            $('#ToJobInfoForIssue').append(convertJobInfoToListRole(k, "Destination"));
+        });
+
     
     // Load billing addresses and stock details
     getBillingAddress(stockIssueHeader[0].IUID);
@@ -97,22 +98,81 @@ $(document).ready(function() {
             $("#stocklistCount").text("0");
         }
     }, 1500); // Increased delay to ensure all data is loaded
+
+        // Next step buttons - use jQuery Mobile safe vclick
+    $(document).off("vclick", "#btnBackToIssueListTransfer").on("vclick", "#btnBackToIssueListTransfer", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.location.href = "issuelist.html";
+        return false;
+    });
+
+    $(document).off("vclick", "#btnScanLotSearchTransfer").on("vclick", "#btnScanLotSearchTransfer", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        addStockTransfer_scanLotToSearch();
+        return false;
+    });
+
+
+    $(document).off("vclick", "#btnRequestIssueApprovalTransfer").on("vclick", "#btnRequestIssueApprovalTransfer", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        var issueInfo = JSON.parse(sessionStorage.getItem("StockIssueHeader") || "[]");
+        if (!issueInfo || issueInfo.length === 0) {
+            $("#ErrorMessage").text("Issue header not found.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return false;
+        }
+
+        var hdr = issueInfo[0];
+        var issueCode = hdr.IssueCode;
+        var issueId = hdr.IssueID;
+
+        if (!issueCode || !issueId) {
+            $("#ErrorMessage").text("Issue details missing (IssueCode/IssueID).");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return false;
+        }
+
+        if (typeof landing_approveIssue !== "function") {
+            $("#ErrorMessage").text("landing_approveIssue() not found. Ensure landing.js is loaded.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return false;
+        }
+
+        return landing_approveIssue(issueCode, parseInt(issueId, 10));
+    });
+
+
 });
 
 function convertStockIssueDetails(app) {
     var ls =
-        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.issue_detail_id + '" role="button" aria-expanded="false" aria-controls="' + app.issue_detail_id + '">' +
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<h5 class="mb-1">' + app.material_code +'</h5>' +
-        '<class="d-flex w-100 justify-content-end">' ;
-        ls = ls+ '<small>'+app.uom_code+'</small>';
-        ls = ls+'</div>'+
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<small>' + app.material_description +'</small>'+   
-        '<small>' + app.quantity +'</small>';          
-        ls = ls + '</div></a>' ;
-        return ls;    
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" ' +
+        'data-bs-toggle="collapse" href="#iss_' + app.issue_detail_id + '" role="button" aria-expanded="false" aria-controls="' + app.issue_detail_id + '">' +
+            '<div class="d-flex w-100 justify-content-between">' +
+                '<h5 class="mb-1">' + app.material_code + '</h5>' +
+                '<small>' + app.uom_code + '</small>' +
+            '</div>' +
+            '<div class="d-flex w-100 justify-content-between">' +
+                '<small>' + (app.material_description || '') + '</small>' +
+                '<small>' + (app.quantity || '') + '</small>' +
+            '</div>' +
+        '</a>' +
+        '<div class="collapse" id="iss_' + app.issue_detail_id + '">' +
+            '<div class="card card-style">' +
+                '<div class="content">' +
+                    '<a href="#" onclick="delete_stockTransfer_issueLine(' + app.issue_detail_id + '); return false;" ' +
+                    'class="btn btn-xxs mb-2 rounded-s text-uppercase font-900 shadow-s border-red-dark bg-red-light">Delete</a>' +
+                '</div>' +
+            '</div>' +
+        '</div>';
+
+    return ls;
 }
+
 
 function getStockDetail(issueuid) {
     var auth = JSON.parse(sessionStorage.getItem("auth"));
@@ -143,7 +203,12 @@ function convertStockIntoList(app) {
         '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.lotId + '" role="button" aria-expanded="false" aria-controls="' + app.lotId + '">' +
         '<div class="d-flex w-100 justify-content-between">' +
         '<h5 class="mb-1">' + app.lotCode + '</h5>' +
-        '<small>'+ app.uomCode + '</small></div>'+              
+        '<div class="text-end">' +
+            '<small class="d-block">' + app.uomCode + '</small>' +
+            (app.locationDesc ? '<span class="badge bg-secondary d-inline-block mt-1">' + app.locationDesc + '</span>' : '') +
+        '</div>' +
+        '</div>' +
+           
         '<p class="mb-1">' + app.materialCode + '</p>' +
         '<div class="d-flex w-100 justify-content-between"><small>' + app.materialDesc + '</small></div>' +
         '</div></a>' + 
@@ -397,6 +462,31 @@ function convertJobInfoToList(japp) {
     return ls;
 }
 
+function convertJobInfoToListRole(japp, roleText) {
+    // Same structure as convertJobInfoToList, only adds a role badge next to job_code
+    var roleBadge =
+        (roleText === "Source")
+            ? '<span class="badge bg-primary ms-2">Source</span>'
+            : '<span class="badge bg-info text-dark ms-2">Destination</span>';
+
+    var ls =
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + japp.job_id + '" role="button" aria-expanded="false" aria-controls="' + japp.job_id + '">' +
+        '<div class="d-flex w-100 justify-content-between">' +
+            '<h5 class="mb-1">' + japp.job_code + roleBadge + '</h5>' +
+            '<small>' + japp.short_description + '</small>' +
+        '</div>' +
+        '<p class="mb-1">' + japp.Zone + '</p>' +
+        '<div class="d-flex w-100 justify-content-between"><small>' + japp.type_description + '</small>';
+
+    if (japp.status_desc == "Active") {
+        ls = ls + '<span class="badge bg-success">Active</span>';
+    } else {
+        ls = ls + '<span class="badge bg-danger">Inactive</span>';
+    }
+    return ls;
+}
+
+
 function convertStockTransferBillingAddress(app, billingaddress, destinationaddress) {
     var ls =
         '<div class="d-flex w-100 justify-content-between">' 
@@ -484,4 +574,133 @@ function searchstockListTransferIssue() {
             $('#StockList').append(convertStockIntoList(k));
         }
     });
+}
+
+function __jn_normResult(resp) {
+    // Handle PlantAnApp wrappers: {Result:"[...]"} or array/object
+    if (resp && typeof resp === "object" && typeof resp.Result === "string") {
+        var s = (resp.Result || "").trim();
+        if (s) {
+            try { resp = JSON.parse(s); } catch (e) { /* keep */ }
+        } else {
+            resp = {};
+        }
+    }
+    if (Array.isArray(resp)) return resp[0] || {};
+    return resp || {};
+}
+
+function delete_stockTransfer_issueLine(issueDetailId) {
+    if (!confirm("Delete this item from the Issue Note?")) return false;
+
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license"));
+
+    var jobInfo = JSON.parse(sessionStorage.getItem("FromJobInfo") || "[]");
+    var issueInfo = JSON.parse(sessionStorage.getItem("StockIssueHeader") || "[]");
+
+    if (!jobInfo || !jobInfo[0] || !issueInfo || !issueInfo[0]) {
+        $("#ErrorMessage").text("Missing job or issue information");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+        return false;
+    }
+
+    var fromjobUID = jobInfo[0].job_uid;
+    var issueUID = issueInfo[0].IUID;
+
+    // Find matching line in cached IssueDetails to get LotID/MaterialID (+ optional keys)
+    var details = JSON.parse(sessionStorage.getItem("IssueDetails") || "[]");
+    var line = details.find(function (x) { return String(x.issue_detail_id) === String(issueDetailId); });
+
+    if (!line) {
+        $("#ErrorMessage").text("Issue line not found. Please refresh and try again.");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+        return false;
+    }
+
+    var lotId = line.lot_id || line.lotId || line.LotID;
+    var materialId = line.material_id || line.materialId || line.MaterialID;
+
+    if (!lotId || !materialId) {
+        $("#ErrorMessage").text("Lot/Material not found for this line. Cannot delete.");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+        return false;
+    }
+
+    var jobScopeId = line.job_scope_id || line.jobScopeId || line.JobScopeID || null;
+    var woItemId = line.wo_item_id || line.woItemId || line.WOItemID || null;
+    var soDetailId = line.sales_order_detail_id || line.salesOrderDetailId || line.SalesOrderDetailID || null;
+
+    $('body').addClass('busy');
+
+    var url = "https://" + license.serverroot + "/api/mobilescmupsertissueline";
+
+    var payload = {
+        "UserID": auth.UserID,
+        "Token": auth.Token,
+        "IssueUID": issueUID,
+        "LotID": lotId,
+        "MaterialID": materialId,
+        "Quantity": 0,
+        "Mode": "SET"
+    };
+
+    // Include optional match keys only when present (NULL-safe matching)
+    if (jobScopeId !== null && jobScopeId !== "" && jobScopeId !== 0) payload.JobScopeID = jobScopeId;
+    if (woItemId !== null && woItemId !== "" && woItemId !== 0) payload.WOItemID = woItemId;
+    if (soDetailId !== null && soDetailId !== "" && soDetailId !== 0) payload.SalesOrderDetailID = soDetailId;
+
+    $.ajax({
+        type: "POST",
+        url: url,
+        data: payload
+    }).done(function (resp) {
+        var r = __jn_normResult(resp);
+        var ok = (String(r.ok).toLowerCase() === "true" || r.ok === true);
+
+        if (!ok) {
+            $("#ErrorMessage").text(r.message || r.Message || "Unknown Error deleting issue line.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return;
+        }
+
+        // Refresh both lists using existing refresh method
+        refreshStockDataAndUI(issueUID, fromjobUID);
+
+    }).fail(function (xhr) {
+        $("#ErrorMessage").text("Failed to delete item.");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+    }).always(function () {
+        $('body').removeClass('busy');
+    });
+
+    return false;
+}
+
+async function addStockTransfer_scanLotToSearch() {
+    try {
+        if (!window.jnQr || typeof window.jnQr.scanText !== "function") {
+            $("#ErrorMessage").text("QR scanner not available.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return;
+        }
+
+        const scannedText = await window.jnQr.scanText({
+            prompt: "Scan Lot barcode"
+        });
+
+        let code = (scannedText || "").trim();
+        if (!code) return;
+
+        // Put into search box and run existing filter
+        $("#searchstockListTransferIssue").val(code);
+        searchstockListTransferIssue();
+
+    } catch (e) {
+        const msg = (e && e.code === "CANCELLED") ? "" : "Failed to scan barcode.";
+        if (msg) {
+            $("#ErrorMessage").text(msg);
+            new bootstrap.Toast($("#ErrorDialog")).show();
+        }
+    }
 }

@@ -14,6 +14,11 @@ $(document).ready(function() {
         });
     });
 });//Removing Preloader
+
+
+
+
+
 setTimeout(function() {
     var preloader = document.getElementById('preloader')
     if (preloader) { preloader.classList.add('preloader-hide'); }
@@ -1747,3 +1752,83 @@ document.addEventListener('DOMContentLoaded', () => {
 
     init_template();
 });
+
+/* ==========================================================
+   JobNext Logistics Mobile - Custom.js Patch (Day-1 A)
+   - Fix Bootstrap Toast/Modal when passed jQuery objects
+   - Ensure #spinner overlay is controlled by body.busy
+   Added: 2026-01-01
+   ========================================================== */
+
+(function (window) {
+  "use strict";
+
+  // ---- 1) Normalize DOM element inputs (supports jQuery objects) ----
+  function normalizeElement(el) {
+    // jQuery object -> first DOM element
+    if (window.jQuery && el && el.jquery) return el[0];
+    // selector string -> DOM element
+    if (typeof el === "string") return document.querySelector(el);
+    return el;
+  }
+
+  function patchBootstrapComponent(componentName) {
+    if (!window.bootstrap || !window.bootstrap[componentName]) return;
+
+    const Original = window.bootstrap[componentName];
+    if (Original && Original.__jn_patched) return;
+
+    // Create a patched subclass that normalizes element input
+    class Patched extends Original {
+      constructor(element, config) {
+        super(normalizeElement(element), config);
+      }
+    }
+
+    // Copy static methods/properties safely
+    Object.getOwnPropertyNames(Original).forEach((k) => {
+      try {
+        Patched[k] = Original[k];
+      } catch (_) {
+        // ignore non-writable static props
+      }
+    });
+
+    Patched.__jn_patched = true;
+    window.bootstrap[componentName] = Patched;
+  }
+
+  // Patch the ones your screens frequently instantiate
+  patchBootstrapComponent("Toast");
+  patchBootstrapComponent("Modal");
+
+  // ---- 2) Ensure #spinner is controlled by body.busy (CSS injection) ----
+  function injectBusySpinnerCss() {
+    try {
+      if (document.getElementById("jn-busy-spinner-style")) return;
+
+      const style = document.createElement("style");
+      style.id = "jn-busy-spinner-style";
+      style.type = "text/css";
+
+      // This matches your existing pattern: scripts toggle $('body').addClass('busy')
+      // and your pages include <div id="spinner" class="spinner overlay">...</div>
+      style.appendChild(
+        document.createTextNode(`
+          body.busy #spinner { display: block !important; }
+          body:not(.busy) #spinner { display: none !important; }
+        `)
+      );
+      document.head.appendChild(style);
+    } catch (e) {
+      // no-op
+      console.warn("[custom.js] Could not inject busy spinner CSS", e);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", injectBusySpinnerCss);
+  } else {
+    injectBusySpinnerCss();
+  }
+})(window);

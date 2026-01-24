@@ -120,11 +120,12 @@ function createIssueToProject(job_uid)
     var auth = JSON.parse(sessionStorage.getItem("auth"));
     var license = JSON.parse(sessionStorage.getItem("license"));
     var url = "https://" + license.serverroot + "/api/MobileProjectsCreateMaterialIssueForProject";
+    var issueTypeID = sessionStorage.getItem("IssueTypeID");
     // now we will authenticate the user
     $.ajax({
         type: "POST",
         url: url,
-        data: {"UserID": auth.UserID, "Token": auth.Token, "JobUID":job_uid}
+        data: {"UserID": auth.UserID, "Token": auth.Token, "JobUID":job_uid, "IssueTypeID": issueTypeID}
         }).done(function(data) {
             // process response
             console.log("Issue created:", data);

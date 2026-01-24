@@ -36,17 +36,41 @@ $(document).ready(function() {
         var matchingIssue = stockIssueReturnEdit.find(function(issue) {
             return issue.issue_uid === issueUIDStr || issue.IssueUID === issueUIDStr || issue.IUID === issueUIDStr;
         });
-        
-        if (matchingIssue) {
-            $('#IssueReturnHdrForEdit').append(convertStockIssueHdr(matchingIssue));
-        } else {
-            // If no match found, just display the first one (fallback)
-            $('#IssueReturnHdrForEdit').append(convertStockIssueHdr(stockIssueReturnEdit[0]));
-        }
+
+        var hdr = matchingIssue || stockIssueReturnEdit[0];
+
+        // Render header
+        $('#IssueReturnHdrForEdit').append(convertStockIssueHdr(hdr));
+
+        // Store for Next Steps approval
+        window.__editReturn_issueCode = (hdr.issue_code || hdr.IssueCode || hdr.Code || "").toString();
+        window.__editReturn_issueId = parseInt((hdr.issue_id || hdr.IssueID || hdr.IssueId || "0").toString(), 10) || 0;
+
     }
     
     // Load and display issue details
     loadIssueDetails(issueUIDStr, jobuid);
+
+    // --- NEW: Button wiring (delegated - jQuery Mobile safe)
+    $(document).off("vclick", "#btnScanLotForReturnEdit").on("vclick", "#btnScanLotForReturnEdit", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        editReturn_scanToSearch();
+        return false;
+    });
+
+    $(document).off("vclick", "#btnBackToIssueList").on("vclick", "#btnBackToIssueList", function (e) {
+        e.preventDefault();
+        window.location.href = "issuelist.html";
+        return false;
+    });
+
+    $(document).off("vclick", "#btnRequestIssueApproval").on("vclick", "#btnRequestIssueApproval", function (e) {
+        e.preventDefault();
+        editReturn_requestApproval();
+        return false;
+    });
+
 });
 
 function loadIssueDetails(issueUIDStr, jobuid) {
@@ -104,7 +128,7 @@ function displayLoadedData(issueUIDStr, jobuid) {
         
         // Update stock count
         setTimeout(function() {
-            $("#stockCountForReturn").text(issueReturnForEdit.length);
+            $("#stocklistCount").text(issueReturnForEdit.length);
         }, 500);
     } else {
         $('#ItemsForIssueReturnForEdit').append('<div class="text-center p-3 text-muted">Loading stock items...</div>');
@@ -113,22 +137,55 @@ function displayLoadedData(issueUIDStr, jobuid) {
 }
 
 function convertStockIssueDetailsForEdit(app) {
+    var issueDetailId = app.issue_detail_id;
+
+    var lotCode = (app.lot_code || app.lotCode || app.LotCode || "").toString().trim();
+    var lotLine = lotCode
+        ? ('<div class="font-11 opacity-70 mt-1">Lot: <span class="font-700">' + lotCode + '</span></div>')
+        : '';
+
     var ls =
-        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.issue_detail_id + '" role="button" aria-expanded="false" aria-controls="' + app.issue_detail_id + '">' +
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<h5 class="mb-1">' + app.material_code +'</h5>' +
-        '<small>'+app.uom_code+'</small>' +
-        '</div>'+
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<small>' + app.material_description +'</small>'+   
-        '<small>' + app.quantity +'</small>'+          
-        '</div></a>' +
-        '<div class="collapse" id="app_' + app.issue_detail_id + '"><div class="card card-style"><div class="content"><div class="row mb-0">' +       
-        '<div class="col-6"><p class="font-15 font-700 color-theme">Issue Date</p></div><div class="col-6"><p class="font-13 color-theme" >' + app.issue_date + '</p></div>' +
-        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
-        '</div></div></div></div>';
-    return ls;    
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" ' +
+            'data-bs-toggle="collapse" href="#app_' + issueDetailId + '" role="button" aria-expanded="false" aria-controls="' + issueDetailId + '">' +
+
+            '<div class="d-flex w-100 justify-content-between align-items-start">' +
+                '<div class="pe-2">' +
+                    '<div class="font-14 font-700 mb-0">' + app.material_code + '</div>' +
+                    '<div class="font-12 opacity-70">' + app.material_description + '</div>' +
+                    lotLine +
+                '</div>' +
+                '<div class="text-end">' +
+                    '<div class="font-11 opacity-70">' + app.uom_code + '</div>' +
+                    '<div class="font-14 font-700">' + app.quantity + '</div>' +
+                '</div>' +
+            '</div>' +
+
+            // Delete button (big, inside card, doesn’t toggle collapse)
+            '<div class="mt-2">' +
+                '<a href="#" ' +
+                   'class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-red-dark bg-red-light w-100" ' +
+                   'onclick="event.preventDefault(); event.stopPropagation(); return editReturn_deleteIssueDetail(' + issueDetailId + ');">' +
+                   'Delete Item <i class="fa fa-trash-alt ms-1"></i>' +
+                '</a>' +
+            '</div>' +
+
+        '</a>' +
+
+        '<div class="collapse" id="app_' + issueDetailId + '">' +
+            '<div class="card card-style">' +
+                '<div class="content">' +
+                    '<div class="row mb-0">' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Issue Date</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme text-end">' + (app.issue_date || "") + '</p></div>' +
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+                    '</div>' +
+                '</div>' +
+            '</div>' +
+        '</div>';
+
+    return ls;
 }
+
 
 function getStockDetail(issueuid) {
     var auth = JSON.parse(sessionStorage.getItem("auth"));
@@ -159,21 +216,65 @@ function getStockDetail(issueuid) {
 }
 
 function convertStockItemsToProj(app, issueuid, jobuid) {
+    var loc = (app.locationDesc || "").toString().trim();
+    var locBadge = loc ? '<span class="badge bg-secondary mt-1">' + loc + '</span>' : '';
+
     var ls =
-        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.lotId + '" role="button" aria-expanded="false" aria-controls="' + app.lotId + '">' +
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<h5 class="mb-1">' + app.lotCode + '</h5>' +
-        '<small>'+ app.uomCode + '</small></div>'+              
-        '<p class="mb-1">' + app.materialCode + '</p>' +
-        '<div class="d-flex w-100 justify-content-between"><small>' + app.materialDesc + '</small></div>';
-    ls = ls + '</div></a>' + '<div class="collapse" id="app_' + app.lotId + '"><div class="card card-style"><div class="content"><div class="row mb-0">' +
-        '<div class="col-6"><p class="font-15 font-700 color-theme">Available Qty</p></div><div class="col-6"><p class="font-13 color-theme" >' + app.currentStock + '</p></div>' +
-        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
-        '<div class="col-6"><p class="font-15 font-700 color-theme">Qty To Pick</p></div><div class="col-6"><p class="font-15 font-700 color-theme"><input type="number" size="10" placeholder="0" min="0" max="' + app.currentStock + '" id="qty_to_pick_'+ app.lotId+'"></p></div>'+      
-        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +               
-        '<a href="#" id="mr_adding" onclick="saveIssueReturnForEdit('+ app.lotId +','+ app.currentStock +',\'' + issueuid +'\',\'' + jobuid +'\');" class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-blue-dark  bg-blue-light">Save</a>' ;         
-    return ls;  
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" ' +
+            'data-bs-toggle="collapse" href="#app_' + app.lotId + '" role="button" aria-expanded="false" aria-controls="' + app.lotId + '">' +
+
+            // Row 1: Lot code (left) + UOM + Location (right)
+            '<div class="d-flex w-100 justify-content-between align-items-start">' +
+                '<h5 class="mb-1">' + app.lotCode + '</h5>' +
+                '<div class="text-end">' +
+                    '<div><small>' + app.uomCode + '</small></div>' +
+                    locBadge +
+                '</div>' +
+            '</div>' +
+
+            // Row 2: Material code
+            '<p class="mb-1">' + app.materialCode + '</p>' +
+
+            // Row 3: Material description
+            '<div class="d-flex w-100 justify-content-between">' +
+                '<small>' + app.materialDesc + '</small>' +
+            '</div>' +
+        '</a>' +
+
+        // Collapsible details
+        '<div class="collapse" id="app_' + app.lotId + '">' +
+            '<div class="card card-style">' +
+                '<div class="content">' +
+                    '<div class="row mb-0">' +
+
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Available Qty</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme text-end">' + app.currentStock + '</p></div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Qty To Pick</p></div>' +
+                        '<div class="col-6">' +
+                            '<p class="font-15 font-700 color-theme text-end">' +
+                                '<input type="number" size="10" placeholder="0" min="0" max="' + app.currentStock + '" id="qty_to_pick_' + app.lotId + '">' +
+                            '</p>' +
+                        '</div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+
+                        '<div class="col-12">' +
+                            '<a href="#" id="mr_adding" ' +
+                               'onclick="saveIssueReturnForEdit(' + app.lotId + ',' + app.currentStock + ',\'' + issueuid + '\',\'' + jobuid + '\');" ' +
+                               'class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-light">Save</a>' +
+                        '</div>' +
+
+                    '</div>' +
+                '</div>' +
+            '</div>' +
+        '</div>';
+
+    return ls;
 }
+
 
 function saveIssueReturnForEdit(lotId, currentStock, issueuid, jobuid) {
     var qtypicked = $("#qty_to_pick_"+lotId).val(); 
@@ -308,4 +409,119 @@ function searchMaterialForIssue() {
             }
         });
     }
+}
+
+// --- NEW: Scan Lot barcode -> populate search -> filter list
+async function editReturn_scanToSearch() {
+    try {
+        if (!window.jnQr || typeof window.jnQr.scanText !== "function") {
+            $("#ErrorMessage").text("QR scanner not available.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return;
+        }
+
+        const scannedText = await window.jnQr.scanText({ prompt: "Scan Lot barcode" });
+        const code = (scannedText || "").trim();
+        if (!code) return;
+
+        // Validate against preloaded list (optional but useful for better UX)
+        let all = [];
+        try { all = JSON.parse(sessionStorage.getItem("ItemsForIssueReturnForEdit") || "[]"); } catch (e) { all = []; }
+
+        const codeNorm = code.toUpperCase();
+        const match = Array.isArray(all) ? all.find(function (x) {
+            return (((x.lotCode || "") + "").trim().toUpperCase() === codeNorm);
+        }) : null;
+
+        if (!match) {
+            $("#ErrorMessage").text("Invalid Lot.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return;
+        }
+
+        $("#searchMaterialForIssue").val(code);
+        searchMaterialForIssue();
+
+    } catch (e) {
+        const msg = (e && e.code === "CANCELLED") ? "" : "Failed to scan barcode.";
+        if (msg) {
+            $("#ErrorMessage").text(msg);
+            new bootstrap.Toast($("#ErrorDialog")).show();
+        }
+    }
+}
+
+// --- NEW: Delete an issue detail line and reload
+function editReturn_deleteIssueDetail(issueDetailId) {
+    const auth = JSON.parse(sessionStorage.getItem("auth"));
+    const license = JSON.parse(sessionStorage.getItem("license"));
+
+    const queryString = window.location.search;
+    const urlParams = new URLSearchParams(queryString);
+    const issueuid = urlParams.get('issueuid');
+
+    if (!issueDetailId) {
+        $("#ErrorMessage").text("Issue detail id missing.");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+        return false;
+    }
+
+    $('body').addClass('busy');
+
+    const url = "https://" + license.serverroot + "/api/MobileSCMDeleteIssueDetail";
+
+    $.ajax({
+        type: "POST",
+        url: url,
+        data: {
+            "UserID": auth.UserID,
+            "Token": auth.Token,
+            "IssueDetailID": issueDetailId
+        }
+    }).done(function () {
+        window.location.href = "editIssueReturn.html?issueuid=" + issueuid;
+    }).fail(function (err) {
+        console.log(err);
+        $("#ErrorMessage").text("Failed to delete item from issue note.");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+    }).always(function () {
+        $('body').removeClass('busy');
+    });
+
+    return false;
+}
+
+// --- NEW: Request approval (same behavior as other screens)
+function editReturn_requestApproval() {
+    const auth = JSON.parse(sessionStorage.getItem("auth"));
+    const license = JSON.parse(sessionStorage.getItem("license"));
+
+    const issuecode = (window.__editReturn_issueCode || "").trim();
+    const issueid = parseInt(window.__editReturn_issueId || 0, 10) || 0;
+
+    if (!issuecode || !issueid) {
+        $("#ErrorMessage").text("Issue details missing (IssueCode/IssueID).");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+        return false;
+    }
+
+    $('body').addClass('busy');
+
+    const url = "https://" + license.serverroot + "/api/MobileProjectsCreateMaterialIssueApprovalRequest";
+
+    $.ajax({
+        type: "POST",
+        url: url,
+        data: { "Code": issuecode, "IssueID": issueid, "UserID": auth.UserID, "Token": auth.Token }
+    }).done(function () {
+        window.location.href = "issuelist.html";
+    }).fail(function (data) {
+        console.log(data);
+        $("#ErrorMessage").text("Unknown Error.");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+    }).always(function () {
+        $('body').removeClass('busy');
+    });
+
+    return false;
 }

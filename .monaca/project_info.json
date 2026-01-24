@@ -5,6 +5,6 @@
     "cordova_ios_platform": "6.2.0",
     "cordova_android_platform": "13.0.0",
     "cordova_android_publishing_format": "app-bundle",
-    "AndroidRemoveDuplicatedPermissions": false,
+    "AndroidRemoveDuplicatedPermissions": true,
     "java_version": "17"
 }

@@ -61,6 +61,42 @@ $(document).ready(function() {
       
     // Load stock items with proper sequencing
     loadStockItemsSequentially(strissueuid, strjobuid);
+
+    // Scan Lot button (jQuery Mobile safe)
+    $(document).off("vclick", "#btnScanLotSearchEditProject").on("vclick", "#btnScanLotSearchEditProject", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        editProj_scanLotToSearch();
+        return false;
+    });
+
+    // Next step buttons (jQuery Mobile safe)
+    $(document).off("vclick", "#btnBackToIssueList").on("vclick", "#btnBackToIssueList", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.location.href = "issuelist.html";
+        return false;
+    });
+
+    $(document).off("vclick", "#btnRequestIssueApproval").on("vclick", "#btnRequestIssueApproval", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        var stockIssueHeader = JSON.parse(sessionStorage.getItem("IssueToProjectHdr"));
+        // These globals are set by the header patch below
+        var issueCode = stockIssueHeader.issue_code;
+        var issueId = stockIssueHeader.issue_id;
+
+        if (!issueCode || !issueId) {
+            editProj_showToast("Issue details missing (IssueCode/IssueID).");
+            return false;
+        }
+
+        editProj_requestIssueApproval(issueCode, issueId);
+        return false;
+    });
+
+
 });
 
 function loadStockItemsSequentially(issueuid, jobuid) {
@@ -145,6 +181,8 @@ function getMaterialInfo(materialid) {
 }
 
 function convertStockIssueDetails(app) {
+ 
+
     var ls =
         '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.issue_detail_id + '" role="button" aria-expanded="false" aria-controls="' + app.issue_detail_id + '">' +
         '<div class="d-flex w-100 justify-content-between">' +
@@ -168,7 +206,11 @@ function convertStockIssueDetails(app) {
         '<div class="col-6"><p class="font-15 font-700 color-theme">Scope Desc</p></div>' +
         '<div class="col-6"><p class="font-13 color-theme">' + (app.job_scope_description || '') + '</p></div>' +
         '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +            
-        '</div></div></div></div>';
+        '</div></div></div><a href="#" ' +
+            'onclick="event.preventDefault(); event.stopPropagation(); return deleteIssueLineFromIssue(' + app.issue_detail_id + ');" ' +
+            'class="btn btn-xxs mt-2 rounded-s text-uppercase font-900 shadow-s border-red-dark bg-red-light w-100">' +
+            '<i class="fa fa-trash-alt me-1"></i> Delete' +
+        '</a></div>';
     return ls;    
 }
 
@@ -203,33 +245,53 @@ function getStockDetail(issueuid) {
 }
 
 function convertStockIntoList(app, issueuid, jobuid) {
+    var loc = (app.locationDesc || "").toString().trim();
+    var locBadge = loc ? '<span class="badge bg-secondary mt-1">' + loc + '</span>' : '';
+
     var ls =
         '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.lotId + '" role="button" aria-expanded="false" aria-controls="' + app.lotId + '">' +
         '<div class="d-flex w-100 justify-content-between">' +
-        '<h5 class="mb-1">' + (app.lotCode || 'N/A') + '</h5>' +
-        '<small>' + (app.uomCode || '') + '</small>' +
-        '</div>' +              
-        '<p class="mb-1">' + (app.materialCode || '') + '</p>' +
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<small>' + (app.materialDesc || '') + '</small>' +
+        '<h5 class="mb-1">' + app.lotCode + '</h5>' +
+        '<div class="text-end">' +
+            '<div><small>' + app.uomCode + '</small></div>' +
+            locBadge +
         '</div>' +
+        '</div>' +
+        '<p class="mb-1">' + app.materialCode + '</p>' +
+        '<div class="d-flex w-100 justify-content-between"><small>' + app.materialDesc + '</small></div>' +
         '</a>' +
+
         '<div class="collapse" id="app_' + app.lotId + '">' +
-        '<div class="card card-style">' +
-        '<div class="content">' +
-        '<div class="row mb-0">' +
-        '<div class="col-6"><p class="font-15 font-700 color-theme">Available Qty</p></div>' +
-        '<div class="col-6"><p class="font-13 color-theme">' + (app.currentStock || '0') + '</p></div>' +
-        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
-        '<div class="col-6"><p class="font-15 font-700 color-theme">Qty To Pick</p></div>' +
-        '<div class="col-6"><p class="font-15 font-700 color-theme">' +
-        '<input type="number" size="10" placeholder="0" id="qty_to_pick_' + app.lotId + '" min="0" max="' + app.currentStock + '" step="0.01">' +
-        '</p></div>' +
-        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
-        '<a href="#" onclick="selectJobScopeForProjectDetail(' + app.lotId + ',' + app.currentStock + ',\'' + issueuid + '\',\'' + jobuid + '\',' + app.materialId + ');" class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-light">Select Job Scope</a>' +         
-        '</div></div></div>';
-    return ls;  
+            '<div class="card card-style">' +
+                '<div class="content">' +
+                    '<div class="row mb-0">' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Available Qty</p></div>' +
+                        '<div class="col-6"><p class="font-13 color-theme">' + app.currentStock + '</p></div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">Qty To Pick</p></div>' +
+                        '<div class="col-6"><p class="font-15 font-700 color-theme">' +
+                            '<input type="number" size="10" placeholder="0" min="0" max="' + app.currentStock + '" id="qty_to_pick_' + app.lotId + '">' +
+                        '</p></div>' +
+
+                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+
+                        // NEW: Issue without JobScope (does not affect existing Select Job Scope flow)
+                        '<a href="#" onclick="issueLotToProjectWithoutJobScope(' + app.lotId + ',' + app.currentStock + ',\'' + issueuid + '\',\'' + jobuid + '\',' + app.materialId + ');" ' +
+                           'class="btn btn-xxs mb-2 rounded-s text-uppercase font-900 shadow-s border-green-dark bg-green-light">Issue</a>' +
+
+                        // Existing (keep as-is): Select Job Scope
+                        '<a href="#" onclick="selectJobScopeForProjectDetail(' + app.lotId + ',' + app.currentStock + ',\'' + issueuid + '\',\'' + jobuid + '\',' + app.materialId + ');" ' +
+                           'class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-light">Select Job Scope</a>' +
+                    '</div>' +
+                '</div>' +
+            '</div>' +
+        '</div>';
+
+    return ls;
 }
+
 
 function selectJobScopeForProjectDetail(lotId, currentStock, issueuid, jobuid, materialid) {
     console.log("Selecting job scope for:", lotId, currentStock, issueuid, jobuid, materialid);
@@ -317,11 +379,11 @@ function getStockedMaterial(issueUID, fromJobUID) {
 
 function convertStockIssueHeader(app, issueuid, jobuid) {
     var ls =
-        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.IssueID + '" role="button" aria-expanded="false" aria-controls="' + app.IssueID + '">' +
+        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.issue_id + '" role="button" aria-expanded="false" aria-controls="' + app.issue_id + '">' +
         '<div class="d-flex w-100 justify-content-between">' +
-        '<h5 class="mb-1">' + (app.IssueCode || 'N/A') +'</h5>';
+        '<h5 class="mb-1">' + (app.issue_code || 'N/A') +'</h5>';
         
-    if (app.ApprovedDate == "" || !app.ApprovedDate) {
+    if (app.approved_on == "" || !app.approved_on) {
         ls += '<small><span class="badge bg-secondary">Created</span></small>';
     } else {
         ls += '<small><span class="badge bg-success">Approved</span></small>';   
@@ -329,8 +391,21 @@ function convertStockIssueHeader(app, issueuid, jobuid) {
     
     ls += '</div>' +       
         '<div class="d-flex w-100 justify-content-between">' +
-        '<div><small>' + (app.IssueDate || '') +'</small></div>' +
+        '<div><small>' + (app.issue_date || '') +'</small></div>' +
         '</div></a>';
+
+    var issueCode = (
+        app.issue_code
+    );
+
+    var issueId = (
+        app.issue_id
+    );
+
+    // store for next-step buttons
+    window.__editProj_issueCode = (issueCode || "").toString();
+    window.__editProj_issueId = issueId;
+
         
     return ls;    
 }
@@ -378,4 +453,267 @@ function searchMaterialForIssue() {
             }
         });
     }
+}
+
+function editProj_safeInt(v) {
+    var n = parseInt(v, 10);
+    return isNaN(n) ? 0 : n;
+}
+
+function editProj_safeFloat(v) {
+    var n = parseFloat(v);
+    return isNaN(n) ? 0 : n;
+}
+
+function editProj_showToast(msg) {
+    msg = (msg || "").toString();
+    if (!msg) return;
+
+    // Prefer ErrorMessage if present, otherwise ErrorMessage2
+    if ($("#ErrorMessage").length) $("#ErrorMessage").text(msg);
+    else if ($("#ErrorMessage2").length) $("#ErrorMessage2").text(msg);
+
+    if ($("#ErrorDialog").length) new bootstrap.Toast($("#ErrorDialog")).show();
+}
+
+async function editProj_scanLotToSearch() {
+    try {
+        if (!window.jnQr || typeof window.jnQr.scanText !== "function") {
+            editProj_showToast("QR scanner not available.");
+            return;
+        }
+
+        const scannedText = await window.jnQr.scanText({ prompt: "Scan Lot barcode" });
+        var code = (scannedText || "").trim();
+        if (!code) return;
+
+        $("#searchMaterialForIssue").val(code);
+
+        // Use the existing filter logic (must already filter by lot/material code/desc)
+        if (typeof window.searchMaterialForIssue === "function") {
+            window.searchMaterialForIssue();
+        }
+    } catch (e) {
+        var msg = (e && e.code === "CANCELLED") ? "" : "Failed to scan barcode.";
+        if (msg) editProj_showToast(msg);
+    }
+}
+
+function editProj_requestIssueApproval(issueCode, issueId) {
+    // If issuelist.js is included and provides landing_approveIssue, reuse it
+    
+    if (typeof window.landing_approveIssue === "function") {
+        window.landing_approveIssue(issueCode, issueId);
+        return;
+    }
+
+    // Otherwise do the same call inline
+    $('body').addClass('busy');
+
+    var auth = JSON.parse(sessionStorage.getItem("auth") || "{}");
+    var license = JSON.parse(sessionStorage.getItem("license") || "{}");
+
+    var url = "https://" + license.serverroot + "/api/MobileProjectsCreateMaterialIssueApprovalRequest";
+
+    $.ajax({
+        type: "POST",
+        url: url,
+        data: { "Code": issueCode, "IssueID": issueId, "UserID": auth.UserID, "Token": auth.Token }
+    }).done(function () {
+        window.location.href = "issuelist.html";
+    }).fail(function () {
+        editProj_showToast("Unknown Error.");
+    }).always(function () {
+        $('body').removeClass('busy');
+    });
+}
+
+/**
+ * NEW: Issue Lot without JobScope
+ * - Calls /api/mobilescmupsertissueline with JobScopeID NULL
+ * - Keeps Select Job Scope flow unchanged
+ */
+function issueLotToProjectWithoutJobScope(lotId, currentStock, issueuid, jobuid, materialId) {
+    try {
+        var qty = editProj_safeFloat($("#qty_to_pick_" + lotId).val());
+        var maxQty = editProj_safeFloat(currentStock);
+
+        if (!(qty > 0)) {
+            editProj_showToast("Enter Qty To Pick.");
+            return false;
+        }
+        if (qty > maxQty) {
+            editProj_showToast("Qty cannot exceed available stock.");
+            return false;
+        }
+
+        $('body').addClass('busy');
+
+        var auth = JSON.parse(sessionStorage.getItem("auth") || "{}");
+        var license = JSON.parse(sessionStorage.getItem("license") || "{}");
+        var url = "https://" + license.serverroot + "/api/mobilescmupsertissueline";
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data: {
+                "UserID": auth.UserID,
+                "Token": auth.Token,
+                "IssueUID": issueuid,
+                "LotUID": "",
+                "LotID": lotId,
+                "MaterialID": materialId,
+                "Quantity": qty,
+                "JobScopeID": "",     // IMPORTANT: blank => NULL in API mapping
+                "WOItemID": "",
+                "SalesOrderDetailID": "",
+                "Mode": "ADD"
+            }
+        }).done(function (resp) {
+            var r = resp && (resp.Result || resp.result || resp);
+            var ok = (r && (r.ok === true || r.ok === "True" || r.OK === true || r.OK === "True"));
+            if (!ok) {
+                var msg = (r && (r.message || r.Message)) || "Unknown Error issuing lot.";
+                editProj_showToast(msg);
+                return;
+            }
+
+            // safest refresh (won’t break existing logic)
+            // Hard refresh from server to avoid stale session UI
+            editProj_reloadEditIssueToProjectFromServer(issueuid, jobuid);
+
+
+        }).fail(function () {
+            editProj_showToast("Unknown Error issuing lot.");
+        }).always(function () {
+            $('body').removeClass('busy');
+        });
+
+        return false;
+
+    } catch (e) {
+        editProj_showToast("Unknown Error issuing lot.");
+        return false;
+    }
+}
+
+function editProj_unwrapApiResult(data) {
+    // PlantAnApp wrappers can be:
+    // 1) [ ... ]
+    // 2) { Result: "[...json...]" }
+    // 3) { Result: {...} }
+    if (data && typeof data === "object" && typeof data.Result === "string" && data.Result) {
+        try { return JSON.parse(data.Result); } catch (e) { return data; }
+    }
+    return data;
+}
+
+function editProj_renderAllFromSession(issueuid, jobuid) {
+    // Clear current UI
+    $("#JobInfoOfProject").empty();
+    $("#StockIssueForProject").empty();
+    $("#StockIssueDetails").empty();
+    $("#StockList").empty();
+
+    // Read session
+    var projectJobInfo = editProj_unwrapApiResult(JSON.parse(sessionStorage.getItem("JobInfoOfProject") || "[]")) || [];
+    var stockIssueHeader = editProj_unwrapApiResult(JSON.parse(sessionStorage.getItem("IssueToProjectHdr") || "[]")) || [];
+    var stockIssueDetails = editProj_unwrapApiResult(JSON.parse(sessionStorage.getItem("StockIssueToProjectForEdit") || "[]")) || [];
+
+    // Job
+    if (Array.isArray(projectJobInfo)) {
+        projectJobInfo.forEach(function (k) {
+            $("#JobInfoOfProject").append(convertJobInfoToList(k));
+        });
+    }
+
+    // Header (match current issueuid)
+    if (Array.isArray(stockIssueHeader) && stockIssueHeader.length > 0) {
+        var matchingIssue = stockIssueHeader.find(function (issue) {
+            return issue.issue_uid === issueuid || issue.IssueUID === issueuid;
+        });
+        $("#StockIssueForProject").append(convertStockIssueHeader(matchingIssue || stockIssueHeader[0], issueuid, jobuid));
+    }
+
+    // Details list (picked items)
+    if (Array.isArray(stockIssueDetails) && stockIssueDetails.length > 0) {
+        stockIssueDetails.forEach(function (k) {
+            $("#StockIssueDetails").append(convertStockIssueDetails(k));
+        });
+    }
+
+    // Stock list (lots) will be populated after API refresh sets StockList
+    populateStockList(issueuid, jobuid);
+}
+
+function editProj_reloadEditIssueToProjectFromServer(issueuid, jobuid) {
+    editIssueToProject(issueuid);
+}
+
+
+function deleteIssueLineFromIssue(issueDetailId) {
+    //if (!confirm("Delete this item from the Issue Note?")) return false;
+
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license"));
+
+    if (!auth || !license || !license.serverroot) {
+        $("#ErrorMessage").text("Session not available. Please login again.");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+        return false;
+    }
+
+  
+
+    $('body').addClass('busy');
+
+    var url = "https://" + license.serverroot + "/api/mobilescmdeleteissuedetail";
+
+    var payload = {
+        "UserID": auth.UserID,
+        "Token": auth.Token,
+        "IssueDetailID": String(issueDetailId)
+    };
+
+    $.ajax({
+        type: "POST",
+        url: url,
+        data: payload
+    }).done(function (response) {
+        // Refresh BOTH: IssueDetails + StockList (existing function in your screen)
+        var queryString = window.location.search;
+        var urlParams = new URLSearchParams(queryString);
+        var strissueuid = urlParams.get('issueuid');   
+        var strjobuid = urlParams.get('jobuid');
+        // Hard refresh from server to avoid stale session UI
+        editProj_reloadEditIssueToProjectFromServer(strissueuid, strjobuid);
+
+
+    }).fail(function (xhr) {
+        var msg = "Unknown Error deleting issue line.";
+
+        try {
+            if (xhr && xhr.responseJSON) {
+                var rr = xhr.responseJSON;
+
+                // PlantAnApp wrapper: { Result: "..." }
+                if (rr && typeof rr.Result === "string" && rr.Result) {
+                    try { rr = JSON.parse(rr.Result); } catch (e) {}
+                }
+
+                // PlantAnApp wrapper: [ { ok/message } ]
+                if (Array.isArray(rr) && rr.length) rr = rr[0];
+
+                msg = rr.message || rr.Message || msg;
+            }
+        } catch (e) {}
+
+        $("#ErrorMessage").text(msg);
+        new bootstrap.Toast($("#ErrorDialog")).show();
+
+    }).always(function () {
+        $('body').removeClass('busy');
+    });
+
+    return false;
 }

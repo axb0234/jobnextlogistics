@@ -11,7 +11,8 @@
         "cordova-plugin-file-opener2": "",
         "cordova-custom-config": "5.1.1",
         "cordova-plugin-app-version": "",
-        "monaca-plugin-share": "1.0.1"
+        "monaca-plugin-share": "1.0.1",
+        "@monaca/monaca-plugin-barcode-scanner": "1.7.0"
     },
     "scripts": {
         "monaca:preview": "npm run dev",
@@ -27,7 +28,8 @@
             "cordova-plugin-file-opener2": {},
             "cordova-custom-config": {},
             "cordova-plugin-app-version": {},
-            "monaca-plugin-share": {}
+            "monaca-plugin-share": {},
+            "@monaca/monaca-plugin-barcode-scanner": {}
         }
     },
     "devDependencies": {

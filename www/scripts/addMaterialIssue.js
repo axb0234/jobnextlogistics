@@ -42,7 +42,8 @@ function addIssueHeaderForSelectedIssueType() {
         showError("Please select the Issue Type.");
         return false;
     }
-    
+    // add the issue type ID to the session because we need to use it downstream
+    sessionStorage.setItem("IssueTypeID", issueTypeId);
     var issueTypeList = JSON.parse(sessionStorage.getItem("IssueTypeList"));
     var selectedIssueType = null;
     
@@ -397,7 +398,7 @@ function getSalesForStockIssue() {
 function clearUnnecessaryStorage() {
     const itemsToKeep = [
         'auth', 'license', 'IssueTypeList', 'JobInfo', 
-        'currentUser', 'appSettings'
+        'currentUser', 'appSettings', 'IssueTypeID'
     ];
     
     for (var i = sessionStorage.length - 1; i >= 0; i--) {

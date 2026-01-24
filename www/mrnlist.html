@@ -76,36 +76,77 @@
 
             <div class="card card-style">
                 <div class="card-body">
-                    <div class="input-style no-borders has-icon mb-4">
+                   <div class="d-flex align-items-stretch mb-2">
+                    <!-- Search input -->
+                    <div class="input-style no-borders has-icon flex-grow-1 mb-0">
                         <i class="fa fa-search"></i>
-                        <input type="text" class="form-control" id="searchMRNReqList" placeholder="Search.." onkeyup="searchMRNReqList();">
+                        <input type="text"
+                            class="form-control"
+                            id="searchMRNReqList"
+                            placeholder="Search.."
+                            onkeyup="searchMRNReqList();">
                         <label for="searchMRNReqList" class="color-blue-dark font-10 mt-1">Search</label>
                     </div>
-                    <div>
-                        <button type="button" class="btn btn-primary btn-lg font-900 shadow-s   bg-blue-light" type="button" id ="addMRN" onclick="return landing_addMRNForJob();">Add MRN</button>
-                    </div>                      
+
+                    <!-- QR scan button (disable jQuery Mobile styling) -->
+                    <button type="button"
+                            id="btnScanMRNSearch"
+                            data-role="none"
+                            data-enhance="false"
+                            class="btn btn-xxs rounded-s shadow-s border-blue-dark bg-blue-dark ms-2 d-flex align-items-center justify-content-center"
+                            style="width:48px; min-width:48px; height:48px; padding:0;">
+                        <i class="fa fa-qrcode" style="font-size:30px; line-height:1; display:block;"></i>
+                    </button>
+                </div>
+
+                <!-- Add MRN -->
+                <div class="mb-2">
+                    <button type="button"
+                            id="addMRN"
+                            data-role="none"
+                            data-enhance="false"
+                            class="btn btn-primary btn-lg font-900 shadow-s bg-blue-light w-100 d-flex align-items-center justify-content-center gap-2"
+                            onclick="return landing_addMRNForJob();">
+                        <span>Add MRN</span>
+                        <i class="fa fa-plus-circle" style="font-size:22px; line-height:1;"></i>
+                    </button>
+                </div>
+
+                <!-- Scan PO (below Add MRN) -->
+                <div class="mb-3">
+                    <button type="button"
+                            id="btnScanPO"
+                            data-role="none"
+                            data-enhance="false"
+                            class="btn btn-primary btn-lg font-900 shadow-s bg-blue-light w-100 d-flex align-items-center justify-content-center gap-2">
+                        <span>Scan PO</span>
+                        <i class="fa fa-qrcode" style="font-size:22px; line-height:1;"></i>
+                    </button>
+                </div>
+
+                     
                     <p class="mb-1">
                         <div class="list-group" id="mrnList"></div>
                     </p>
       
-<div class="content mb-3">
-    <div class="d-flex justify-content-between align-items-center">
-       
-        <div class="pagination-controls">
-            <button id="prevPage" 
-                    class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-dark me-2" 
-                    onclick="changePage(-1)">
-                Previous
-            </button>
-            <button id="nextPage" 
-                    class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-dark" 
-                    onclick="changePage(1)">
-                Next
-            </button>
-        </div>
-    </div>
-</div>
-    </div>
+                    <div class="content mb-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                        
+                            <div class="pagination-controls">
+                                <button id="prevPage" 
+                                        class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-dark me-2" 
+                                        onclick="changePage(-1)">
+                                    Previous
+                                </button>
+                                <button id="nextPage" 
+                                        class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-dark" 
+                                        onclick="changePage(1)">
+                                    Next
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+            </div>
 </div>
             </div>
 
@@ -118,16 +159,23 @@
 
 
 
-    </div>
+
 
     <!-- Error Toast -->
     <div id="ErrorDialog" class="toast toast-tiny toast-top bg-red-dark" data-bs-delay="3000" data-bs-autohide="true"><i class="fa fa-times me-3"></i><span id="ErrorMessage"></span></div>
 
     <script type="text/javascript" src="scripts/bootstrap.min.js"></script>
+
+    <!-- Day-1 A shared modules -->
+    <script type="text/javascript" src="scripts/api-client.js"></script>
+    <script type="text/javascript" src="scripts/qr.js"></script>
+    <script type="text/javascript" src="scripts/ui-helpers.js"></script>
+
     <script type="text/javascript" src="scripts/mrnlist.js"></script>
     <script type="text/javascript" src="scripts/custom.js"></script>
     <script type="text/javascript" src="scripts/landing.js"></script>
     <script type="text/javascript" src="scripts/utils.js"></script>
+
 </body>
 
 </html>

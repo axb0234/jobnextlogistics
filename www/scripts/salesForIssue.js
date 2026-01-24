@@ -21,6 +21,15 @@ $(document).ready(function() {
         console.log(aList.length);
         $("#salesCountForIssue").text(aList.length);
     }, 1000);
+
+    // Scan SO QR -> populate search and filter (jQuery Mobile safe)
+    $(document).off("vclick", "#btnScanSalesSearch").on("vclick", "#btnScanSalesSearch", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        salesForIssue_scanToSearch();
+        return false;
+    });
+
 });
 
 function convertSalesToList(app) {
@@ -53,11 +62,13 @@ function addIssueHeaderForSalesIssueType(salesorderid, salesorderuid) {
     var auth = JSON.parse(sessionStorage.getItem("auth"));
     var license = JSON.parse(sessionStorage.getItem("license"));
     var url = "https://" + license.serverroot + "/api/MobileProjectsCreateMaterialIssueFromSales";
-    
+    var issueTypeID = sessionStorage.getItem("IssueTypeID");
     $.ajax({
         type: "POST",
         url: url,
-        data: {"UserID": auth.UserID, "Token": auth.Token, "SalesOrderID": salesorderid}
+        data: {"UserID": auth.UserID, "Token": auth.Token, "SalesOrderID": salesorderid,
+        "IssueTypeID" : issueTypeID
+        }
     }).done(function(data) {
         console.log("Issue created successfully:", data);
         sessionStorage.setItem("StockIssueForSales", JSON.stringify(data));
@@ -189,5 +200,46 @@ function formatCurrency(amount, currency) {
     } catch (error) {
         console.error("Error formatting currency:", error);
         return amount;
+    }
+}
+
+async function salesForIssue_scanToSearch() {
+    try {
+        if (!window.jnQr || typeof window.jnQr.scanText !== "function") {
+            $("#ErrorMessage").text("QR scanner not available.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return;
+        }
+
+        const scannedText = await window.jnQr.scanText({
+            prompt: "Scan Sales Order QR code"
+        });
+
+        let code = (scannedText || "").trim();
+
+        // If your qr helper can parse entity codes, use it
+        if (window.jnQr && typeof window.jnQr.parseQrText === "function") {
+            const parsed = window.jnQr.parseQrText(code);
+            if (parsed && (parsed.entityType === "SO" || parsed.entityType === "SALESORDER") && parsed.entityCode) {
+                code = parsed.entityCode;
+            }
+        }
+
+        // Fallback: extract SO/<job>/<number> from any scanned string
+        const m = (code || "").match(/SO\/[A-Z0-9\-]+\/\d+/i);
+        if (m && m[0]) code = m[0];
+
+        code = (code || "").trim();
+        if (!code) return;
+
+        $("#searchsalesListForIssue").val(code);
+        searchsalesListForIssue();
+
+    } catch (e) {
+        const msg = (e && e.code === "CANCELLED") ? "" : "Failed to scan QR.";
+        if (msg) {
+            $("#ErrorMessage").text(msg);
+            new bootstrap.Toast($("#ErrorDialog")).show();
+        }
     }
 }

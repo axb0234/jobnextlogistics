@@ -49,8 +49,7 @@
             <a href="#" onclick="return landing_cmdReceiveMaterial();" ><i data-feather="check-square" data-feather-line="1" data-feather-size="21" data-feather-color="green-dark" data-feather-bg="green-fade-light"></i><span>Receive Material</span></a>
             <a href="#" onclick="return landing_cmdMaterialIssue();"class="active-nav"><i data-feather="file-text" data-feather-line="1" data-feather-size="21" data-feather-color="brown-dark" data-feather-bg="brown-fade-light"></i><span>Material Issue</span></a>
             <a href="#" onclick="landing()" ><i data-feather="home" data-feather-line="1" data-feather-size="21" data-feather-color="blue-dark" data-feather-bg="blue-fade-light"></i><span>Home</span></a>
-            <a href="#" onclick="return landing_cmdStockReport();"><i data-feather="list" data-feather-line="1" data-feather-size="21" data-feather-color="orange-dark" data-feather-bg="orange-fade-light"></i><span>Stock Report</span></a>
-            <a href="#" onclick="return landing_cmdLocationQuery();"><i data-feather="pie-chart" data-feather-line="1" data-feather-size="21" data-feather-color="magenta-dark" data-feather-bg="magenta-fade-light"></i><span>Location Query</span></a>
+            
         </div>
 
         <div class="page-content">
@@ -70,11 +69,29 @@
 
             <div class="card card-style">
                 <div class="card-body">
-                    <div class="input-style no-borders has-icon mb-4">
-                        <i class="fa fa-search"></i>
-                        <input type="text" class="form-control" id="searchsalesListForIssue" placeholder="Search.." onkeyup="searchsalesListForIssue();">
-                        <label for="searchsalesListForIssue" class="color-blue-dark font-10 mt-1">Search</label>
+                    <div class="d-flex align-items-stretch mb-2">
+                        <!-- Search input -->
+                        <div class="input-style no-borders has-icon flex-grow-1 mb-0">
+                            <i class="fa fa-search"></i>
+                            <input type="text"
+                                class="form-control"
+                                id="searchsalesListForIssue"
+                                placeholder="Search.."
+                                onkeyup="searchsalesListForIssue();">
+                            <label for="searchsalesListForIssue" class="color-blue-dark font-10 mt-1">Search</label>
+                        </div>
+
+                        <!-- Scan Sales Order QR -->
+                        <button type="button"
+                                id="btnScanSalesSearch"
+                                data-role="none"
+                                data-enhance="false"
+                                class="btn btn-xxs rounded-s shadow-s border-blue-dark bg-blue-dark ms-2 d-flex align-items-center justify-content-center"
+                                style="width:48px; min-width:48px; height:48px; padding:0;">
+                            <i class="fa fa-qrcode" style="font-size:30px; line-height:1; display:block;"></i>
+                        </button>
                     </div>
+
                     <p class="mb-1">
                         <div class="list-group" id="salesForIssue"></div>
                     </p>
@@ -97,6 +114,7 @@
     <div id="ErrorDialog" class="toast toast-tiny toast-top bg-red-dark" data-bs-delay="3000" data-bs-autohide="true"><i class="fa fa-times me-3"></i><span id="ErrorMessage"></span></div>
 
     <script type="text/javascript" src="scripts/bootstrap.min.js"></script>
+    <script type="text/javascript" src="scripts/qr.js"></script>
     <script type="text/javascript" src="scripts/salesForIssue.js"></script>
     <script type="text/javascript" src="scripts/custom.js"></script>
     <script type="text/javascript" src="scripts/landing.js"></script>

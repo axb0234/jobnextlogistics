@@ -1,8 +1,26 @@
 let currentData = [];
 let currentPage = 1;
-const PAGE_SIZE = 5;
+const PAGE_SIZE = 10;
 let isLoading = false; 
 let lastLoadTime = 0; 
+
+let totalRows = 0;
+let totalPages = 1;
+let isSearchMode = false;
+let currentSearch = "";          // server-side search term
+let searchDebounceTimer = null;  // debounce to avoid calling API on every keystroke
+
+
+// Normalize PlantAnApp "Result" wrapper AND ensure we always get an array
+function __jn_normArray(resp) {
+    if (resp && typeof resp === "object" && typeof resp.Result === "string") {
+        const s = (resp.Result || "").trim();
+        if (s) { try { resp = JSON.parse(s); } catch (e) { /* ignore */ } }
+        else { resp = []; }
+    }
+    return Array.isArray(resp) ? resp : [];
+}
+
 
 document.addEventListener("deviceready", onDeviceReady, false);
 
@@ -19,7 +37,16 @@ function getApiUrl() {
 $(document).ready(function() {
     console.log("Issue list page ready!");
     loadData();
+
+    // Scan Issue QR -> populate search + filter (jQuery Mobile safe)
+    $(document).off("vclick", "#btnScanIssueSearch").on("vclick", "#btnScanIssueSearch", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        issuelist_scanToSearch();
+        return false;
+    });
 });
+
 
 let allData = []; 
 
@@ -49,65 +76,71 @@ function loadData(isRefresh = false) {
     $.ajax({
         type: "GET",
         url: getApiUrl(),
-        data: { 
-            "UserID": auth.UserID, 
-            "Token": auth.Token
-        }
-    }).done(function(data) {
-        console.log("Original data received:", data.length, "items");
-        
-        let recentData = data.sort((a, b) => parseInt(b.issue_id) - parseInt(a.issue_id)).slice(0, 1000);
-        console.log("Processing recent data:", recentData.length, "items");
-        
-        let machineConsumables = recentData.filter(item => 
-            item.issue_type === "Machine Consummables" || item.issue_type === "Machine Consumable"
-        );
-        
-        let nonMachineItems = recentData.filter(item => 
-            item.issue_type !== "Machine Consummables" && item.issue_type !== "Machine Consumable"
-        );
-        
-        let recentMachineConsumables = machineConsumables.slice(0, 50);
-        
-        let filteredData = [...nonMachineItems, ...recentMachineConsumables];
-        
-        let uniqueIds = new Set();
-        let intermediateData = filteredData.filter(element => {
-            if (!uniqueIds.has(element.issue_id)) {
-                uniqueIds.add(element.issue_id);
-                return true;
-            }
-            return false;
+        data: (function () {
+            var req = {
+                "UserID": auth.UserID,
+                "Token": auth.Token,
+                "Page": currentPage,
+                "PageSize": PAGE_SIZE
+            };
+
+            var s = (currentSearch || "").trim();
+            if (s) req.Search = s;
+
+            return req;
+        })()
+    }).done(function (resp) {
+
+        const data = __jn_normArray(resp);
+        console.log("Issue list data received:", data.length, "items");
+
+        // IMPORTANT: do NOT collapse by code prefix (that was the bug).
+        // Only remove exact duplicates by issue_id (if any).
+        const seen = new Set();
+        allData = data.filter(function (x) {
+            const id = (x && x.issue_id) ? String(x.issue_id) : "";
+            if (!id) return true;
+            if (seen.has(id)) return false;
+            seen.add(id);
+            return true;
         });
-        
-        console.log("After removing exact duplicates:", intermediateData.length, "items");
-        
-        let uniquePatterns = {};
-        intermediateData.forEach(item => {
-            const parts = item.issue_code.split('/');
-            parts.pop();
-            const codePattern = parts.join('/');
-            
-            if (!uniquePatterns[codePattern]) {
-                uniquePatterns[codePattern] = item;
+
+        // Keep your existing “recent first” display
+        allData.sort(function (a, b) {
+            return (parseInt(b.issue_id || "0", 10) || 0) - (parseInt(a.issue_id || "0", 10) || 0);
+        });
+
+        // Read paging metadata from API (present in your JSON)
+        // total_rows/page/pagesize are returned as strings on each row.
+        if (allData.length > 0) {
+            totalRows = parseInt(allData[0].total_rows || "0", 10) || allData.length;
+            currentPage = parseInt(allData[0].Page || String(currentPage), 10) || currentPage;
+
+            // If API returns PageSize, prefer it; otherwise stick to PAGE_SIZE
+            const apiPageSize = parseInt(allData[0].PageSize || "0", 10) || 0;
+            if (apiPageSize > 0 && apiPageSize !== PAGE_SIZE) {
+                // keep PAGE_SIZE constant unchanged for internal logic,
+                // but compute totalPages from server page size when available.
+                totalPages = Math.ceil(totalRows / apiPageSize);
             } else {
-                if (parseInt(item.issue_id) > parseInt(uniquePatterns[codePattern].issue_id)) {
-                    uniquePatterns[codePattern] = item;
-                }
+                totalPages = Math.ceil(totalRows / PAGE_SIZE);
             }
-        });
-        
-        allData = Object.values(uniquePatterns).sort((a, b) => 
-            parseInt(b.issue_id) - parseInt(a.issue_id)
-        );
-        
-        console.log("Final deduplicated data:", allData.length, "items");
-        
+        } else {
+            totalRows = 0;
+            totalPages = 1;
+        }
+
+        // Server paging mode (default)
+        isSearchMode = ((currentSearch || "").trim().length > 0);
         currentData = allData;
-        displayPage(1);
-        $("#issuelistCount").text(allData.length);
-        
+
+        renderIssueList(currentData);
+        $("#issuelistCount").text(totalRows);
+
+        updatePaginationControls();
+
     }).fail(function(data) {
+
         console.log(data);
         $("#ErrorMessage").text("Failed to load data.");
         var toastID = new bootstrap.Toast($("#ErrorDialog"));
@@ -141,53 +174,63 @@ function displayPage(pageNum) {
     updatePaginationControls();
 }
 
-function updatePaginationControls() {
-    const totalPages = Math.ceil(currentData.length / PAGE_SIZE);
-    const startIndex = ((currentPage - 1) * PAGE_SIZE) + 1;
-    const endIndex = Math.min(currentPage * PAGE_SIZE, currentData.length);
-    
-    $('#pagingInfo').text(`Showing ${startIndex}-${endIndex} of ${currentData.length}`);
-    $('#prevPage').prop('disabled', currentPage === 1);
-    $('#nextPage').prop('disabled', currentPage >= totalPages);
-}
+function renderIssueList(items) {
+    $('#issueList').empty();
 
-function changePage(direction) {
-    const totalPages = Math.ceil(currentData.length / PAGE_SIZE);
-    let newPage = currentPage;
-    
-    if (direction === -1 && currentPage > 1) {
-        newPage--;
-    } else if (direction === 1 && currentPage < totalPages) {
-        newPage++;
-    }
-    
-    if (newPage !== currentPage) {
-        displayPage(newPage);
-    }
-}
-
-function searchIssueList() {
-    const searchTerm = $("#searchIssueList").val().toLowerCase();
-    
-    if (!searchTerm) {
-        currentData = allData; 
-        displayPage(1);
-        $("#issuelistCount").text(allData.length);
+    if (!items || items.length === 0) {
+        $('#issueList').append('<div class="text-center p-3">No records found</div>');
         return;
     }
 
-    const filteredData = allData.filter(item => 
-        item.issue_code.toLowerCase().includes(searchTerm) || 
-        (item.Status && item.Status.toLowerCase().includes(searchTerm)) ||
-        (item.issue_type && item.issue_type.toLowerCase().includes(searchTerm)) ||
-        (item.disp_address && item.disp_address.toLowerCase().includes(searchTerm)) ||
-        (item.dest_address && item.dest_address.toLowerCase().includes(searchTerm))
-    );
-    
-    currentData = filteredData;
-    displayPage(1);
-    $("#issuelistCount").text(filteredData.length);
+    items.forEach(function (item) {
+        $('#issueList').append(convertIssueToList(item));
+    });
 }
+
+
+function updatePaginationControls() {
+
+
+
+    // Normal server paging
+    const tp = Math.max(1, (totalPages || Math.ceil((totalRows || 0) / PAGE_SIZE) || 1));
+
+    $('#prevPage').prop('disabled', currentPage <= 1);
+    $('#nextPage').prop('disabled', currentPage >= tp);
+}
+
+
+function changePage(direction) {
+
+   
+
+    const tp = Math.max(1, (totalPages || Math.ceil((totalRows || 0) / PAGE_SIZE) || 1));
+    let newPage = currentPage + direction;
+
+    if (newPage < 1) newPage = 1;
+    if (newPage > tp) newPage = tp;
+
+    if (newPage === currentPage) return;
+
+    currentPage = newPage;
+    loadData(false);
+}
+
+
+function searchIssueList() {
+    var term = ($("#searchIssueList").val() || "").trim();
+
+    // Debounce so we don't hit the API on every keystroke
+    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+
+    searchDebounceTimer = setTimeout(function () {
+        currentSearch = term;   // server-side search term
+        currentPage = 1;        // restart paging at page 1 for new searches
+        loadData(false);        // call API with Search
+    }, 350);
+}
+
+
 
 function getUpdatedBillingAddress(issueUID) {
     var auth = JSON.parse(sessionStorage.getItem("auth"));
@@ -241,13 +284,14 @@ function convertIssueToList(app) {
         </a>
         <div class="collapse" id="app_${app.issue_id}">
             <div class="card card-body">
-            
                 <a href="#" onclick="downloadIssue('${app.issue_id}')" class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-light" target="_blank">
                     Download <span class="fa fa-download"></span>
                 </a>
                 ${disableEdit(app)}
                 ${enableApproval(app)}
+                ${enableDeleteIssue(app)}
             </div>
+
         </div>
     `;
 
@@ -295,6 +339,17 @@ function enableApproval(app){
     return anchortag;
 }
 
+function enableDeleteIssue(app){
+    // Show ONLY for Created
+    if (app.Status !== "Created") return "";
+
+    return '<a href="#" ' +
+           'onclick="return deleteIssue(' + app.issue_id + ');" ' +
+           'class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-red-dark bg-red-light">' +
+           'Delete <span class="fa fa-trash-alt"></span></a>';
+}
+
+
 function disableEdit(app)
 {
     var anchortag;
@@ -314,21 +369,25 @@ function disableEdit(app)
        else if (app.issue_type=="Return to Vendor"){
             anchortag = '<a href="#" id="edit_btn_' + app.issue_id + '" onclick=editIssueReturnToVendor(\'' + app.issue_uid + '\') class="btn btn-xxs mb-3  rounded-s text-uppercase font-900 shadow-s border-green-dark  bg-blue-dark" disabled="disabled" >Edit<span class="fa fa-pen"></span></a>';            
        }
-       else if (app.issue_type=="To Subcontractor"){
+       /*else if (app.issue_type=="To Subcontractor"){
             anchortag = '<a href="#" id="edit_btn_' + app.issue_id + '" onclick=editIssueToSubcontractor(\'' + app.issue_uid + '\') class="btn btn-xxs mb-3  rounded-s text-uppercase font-900 shadow-s border-green-dark  bg-blue-dark" disabled="disabled" >Edit<span class="fa" fa-pen"></span></a>';            
-       }       
-       else if (app.issue_type=="To Customer"){
+       } */      
+/*else if (app.issue_type=="To Customer"){
             anchortag = '<a href="#" id="edit_btn_' + app.issue_id + '" onclick=editIssueToCustomer(\'' + app.issue_uid + '\') class="btn btn-xxs mb-3  rounded-s text-uppercase font-900 shadow-s border-green-dark  bg-blue-dark" disabled="disabled" >Edit<span class="fa fa-pen"></span></a>';            
-       }  
-       else if (app.issue_type=="Bar Bending"){
+       }  */
+/*else if (app.issue_type=="Bar Bending"){
             anchortag = '<a href="#" id="edit_btn_' + app.issue_id + '" onclick=editIssueToBarBending(\'' + app.issue_uid + '\') class="btn btn-xxs mb-3  rounded-s text-uppercase font-900 shadow-s border-green-dark  bg-blue-dark" disabled="disabled" >Edit<span class="fa fa-pen"></span></a>';            
-       }        
+       }        */
        else if (app.issue_type=="To Waste"){
             anchortag = '<a href="#" id="edit_btn_' + app.issue_id + '" onclick=editIssueToWaste(\'' + app.issue_uid + '\') class="btn btn-xxs mb-3  rounded-s text-uppercase font-900 shadow-s border-green-dark  bg-blue-dark" disabled="disabled" >Edit<span class="fa fa-pen"></span></a>';            
        }         
-       else if (app.issue_type=="Machine Consummables"){
+      /* else if (app.issue_type=="Machine Consummables"){
             anchortag = '<a href="#" id="edit_btn_' + app.issue_id + '" onclick=editIssueToMachine(\'' + app.issue_uid + '\') class="btn btn-xxs mb-3  rounded-s text-uppercase font-900 shadow-s border-green-dark  bg-blue-dark" disabled="disabled" >Edit<span class="fa fa-pen"></span></a>';            
-       }         
+       }*/    
+        else
+        {
+            anchortag="";
+        }      
     }
     else
     {
@@ -1014,4 +1073,91 @@ function searchList() {
                 $('#jobsList').append(convertJobToList(k));
         }
     );
+}
+
+async function issuelist_scanToSearch() {
+    try {
+        if (!window.jnQr || typeof window.jnQr.scanText !== "function") {
+            $("#ErrorMessage").text("QR scanner not available.");
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return;
+        }
+
+        const scannedText = await window.jnQr.scanText({ prompt: "Scan Issue Note QR code" });
+        let code = (scannedText || "").trim();
+
+        // If helper supports parsing, use it
+        if (window.jnQr && typeof window.jnQr.parseQrText === "function") {
+            const parsed = window.jnQr.parseQrText(code);
+            if (parsed && (parsed.entityType === "IN" || parsed.entityType === "ISSUE") && parsed.entityCode) {
+                code = parsed.entityCode;
+            }
+        }
+
+        // Fallback: extract IN/<job>/<type>/<number> if embedded in string
+        const m = (code || "").match(/IN\/[A-Z0-9\-]+\/[A-Z]+\/\d+/i);
+        if (m && m[0]) code = m[0];
+
+        code = (code || "").trim();
+        if (!code) return;
+
+        $("#searchIssueList").val(code);
+        searchIssueList();
+
+    } catch (e) {
+        const msg = (e && e.code === "CANCELLED") ? "" : "Failed to scan QR.";
+        if (msg) {
+            $("#ErrorMessage").text(msg);
+            new bootstrap.Toast($("#ErrorDialog")).show();
+        }
+    }
+}
+
+function __jn_normResult(resp) {
+    // PlantAnApp sometimes wraps JSON in {Result:"..."}
+    if (resp && typeof resp === "object" && typeof resp.Result === "string") {
+        const s = (resp.Result || "").trim();
+        if (s) { try { resp = JSON.parse(s); } catch(e) {} }
+        else { resp = {}; }
+    }
+    if (Array.isArray(resp)) return resp[0] || {};
+    return resp || {};
+}
+
+function deleteIssue(issueId) {
+    if (!issueId) return false;
+
+    $('body').addClass('busy');
+
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license"));
+    var url = "https://" + license.serverroot + "/api/MobileSCMDeleteIssue";
+
+    $.ajax({
+        type: "POST",
+        url: url,
+        data: { "UserID": auth.UserID, "Token": auth.Token, "IssueID": issueId }
+    }).done(function(resp) {
+        var r = __jn_normResult(resp);
+
+        // Be defensive: many APIs return ok/message
+        var ok = (String(r.ok).toLowerCase() === "true" || r.ok === true || String(r.OK).toLowerCase() === "true");
+
+        if (!ok && (r.message || r.Message)) {
+            $("#ErrorMessage").text(r.message || r.Message);
+            new bootstrap.Toast($("#ErrorDialog")).show();
+            return;
+        }
+
+        // Reload list
+        loadData(true);
+
+    }).fail(function() {
+        $("#ErrorMessage").text("Failed to delete Issue Note.");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+    }).always(function() {
+        $('body').removeClass('busy');
+    });
+
+    return false;
 }

@@ -12,7 +12,7 @@ $(document).ready(function() {
     var urlParams = new URLSearchParams(queryString);
     var jobuid = urlParams.get('jobuid');
     var vendoruid = urlParams.get('vendoruid');
-    
+    var pocode = urlParams.get('pocode');
     console.log("URL parameters - jobuid:", jobuid, "vendoruid:", vendoruid);
     
     try {
@@ -62,6 +62,16 @@ $(document).ready(function() {
             $('#POListForVendor').append('<div class="alert alert-warning">No purchase orders found</div>');
             $("#poCountlist").text("0");
         }
+        // If opened via Scan PO, prefill search & filter list
+        if (pocode) {
+            $("#searchPOListForVendor").val(pocode);
+            var jobuidToUse = jobuid || (jInfo.length > 0 ? jInfo[0].job_uid : null);
+            if (jobuidToUse) {
+                searchPOListForVendor(jobuidToUse);
+            }
+        }
+
+
     } catch (error) {
         console.error("Error in document ready:", error);
         $("#ErrorMessage").text("Error loading data: " + error.message);
@@ -152,6 +162,8 @@ function createMRNForPO(pouid, vendoruid, jobuid) {
     }).done(function(data) {
         console.log("MRN created, response:", data);
         sessionStorage.setItem("MRNHeader", JSON.stringify(data));
+        sessionStorage.setItem("mrnListDirty", "1");
+
         
         // Get PO info
         url = "https://" + license.serverroot + "/api/MobileProjectsGetPOInfo";

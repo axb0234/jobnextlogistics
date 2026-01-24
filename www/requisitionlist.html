@@ -1,0 +1,107 @@
+<!DOCTYPE HTML>
+<html lang="en">
+<head>
+	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+	<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover" />
+	<title>JobNext : Requisitions</title>
+
+	<link rel="stylesheet" type="text/css" href="styles/bootstrap.css">
+	<link rel="stylesheet" type="text/css" href="styles/style.css">
+	<link rel="stylesheet" type="text/css" href="fonts/css/fontawesome-all.min.css">
+
+	<style>
+		.card-style { margin-left: 10px; margin-right: 10px; }
+		.small-muted { font-size: 12px; opacity: .85; }
+		.badge-soft {
+			display: inline-block;
+			padding: .25rem .45rem;
+			border-radius: .5rem;
+			font-size: 12px;
+			background: rgba(0,0,0,.06);
+			white-space: nowrap;
+		}
+		.kpi-pill{
+			display:inline-flex;
+			align-items:center;
+			gap:6px;
+			padding:.35rem .6rem;
+			border-radius:999px;
+			background: rgba(0,0,0,.05);
+			font-size: 12px;
+			white-space: nowrap;
+		}
+		.btn-toggle-active{
+			background: var(--highlight, #2a7bd1) !important;
+			color: #fff !important;
+			border-color: transparent !important;
+		}
+	</style>
+</head>
+
+<body class="theme-light">
+<div id="page">
+
+	<!-- Header -->
+	<div class="header header-fixed header-logo-center">
+		<a href="#" class="header-title">Requisitions</a>
+		<a href="#" class="header-icon header-icon-1" id="btnBack">
+			<i class="fas fa-arrow-left"></i>
+		</a>
+	</div>
+
+	<div class="page-content header-clear-medium">
+
+		<!-- Filters -->
+		<div class="card card-style">
+			<div class="content mb-0">
+				<div class="d-flex justify-content-between align-items-center">
+					<div class="font-800">Pick from Requisition</div>
+					<div class="small-muted" id="lblPagerInfo"></div>
+				</div>
+
+				<div class="mt-3">
+					<div class="btn-group w-100" role="group" aria-label="Requisition type">
+						<button type="button" class="btn btn-s font-700" id="btnReqNormal">Normal</button>
+						<button type="button" class="btn btn-s font-700" id="btnReqST">Stock Transfer</button>
+					</div>
+				</div>
+
+				<div class="search-box search-header bg-theme border-0 mt-3">
+					<i class="fa fa-search"></i>
+					<input type="text" class="border-0" placeholder="Search requisitions..." id="txtSearch">
+				</div>
+
+				<div class="d-flex gap-2 mt-3 flex-wrap">
+					<div class="kpi-pill"><i class="fa fa-list"></i> <span id="lblTotalRows">0</span></div>
+					<div class="kpi-pill"><i class="fa fa-layer-group"></i> Paged</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- List -->
+		<div class="card card-style">
+			<div class="list-group list-custom-small" id="reqList"></div>
+
+			<div class="content">
+				<div class="d-flex justify-content-between align-items-center">
+					<a href="#" id="btnPrev" class="btn btn-s rounded-sm bg-highlight text-uppercase font-700">Prev</a>
+					<div class="small-muted" id="lblPage"></div>
+					<a href="#" id="btnNext" class="btn btn-s rounded-sm bg-highlight text-uppercase font-700">Next</a>
+				</div>
+
+				<div class="small-muted mt-2" id="lblHint">
+					Tap an eligible requisition to open its Pick List.
+				</div>
+			</div>
+		</div>
+
+	</div>
+</div>
+
+<script src="scripts/jquery.min.js"></script>
+<script src="scripts/bootstrap.min.js"></script>
+<script src="scripts/requisitionlist.js"></script>
+</body>
+</html>

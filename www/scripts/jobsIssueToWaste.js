@@ -72,7 +72,7 @@ function getJobInfo(jobuid)
         }).done(function(data) {
             // process response
             sessionStorage.setItem("JobInfoIssueToWaste", JSON.stringify(data));
-            alert(JSON.stringify(data));
+            //alert(JSON.stringify(data));
         }).fail(function(data) {
             console.log(data);
             $("#ErrorMessage").text("Unknown Error.");
@@ -91,15 +91,16 @@ function createIssueToWaste(jobuid)
     var auth = JSON.parse(sessionStorage.getItem("auth"));
     var license = JSON.parse(sessionStorage.getItem("license"));
     var url = "https://" + license.serverroot + "/api/MobileProjectsCreateIssueToWaste";
+    var issueTypeID = sessionStorage.getItem("IssueTypeID");
 // // now we will authenticate the user
     $.ajax({
          type: "POST",
      url: url,
-         data: {"UserID": auth.UserID, "Token": auth.Token, "JobUID":jobuid}
+         data: {"UserID": auth.UserID, "Token": auth.Token, "JobUID":jobuid, "IssueTypeID": issueTypeID}
          }).done(function(data) {
              // process response
              sessionStorage.setItem("IssueToWaste", JSON.stringify(data));
-             alert(JSON.stringify(data));
+             //alert(JSON.stringify(data));
             getJobInfo(jobuid);             
             var issuetowasteuid = getStockListForIssueToWaste(jobuid)         
             window.location.href = "stocklistForIssueToWaste.html?jobuid="+jobuid+"&issueuid="+issuetowasteuid;

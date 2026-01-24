@@ -88,52 +88,93 @@
                 <div class="card-overlay dark-mode-tint"></div>
                 <div class="card-bg preload-img" data-src="images/pictures/20s.jpg"></div>
             </div>
-
             <div class="row text-center mb-3">
 
+                <!-- 1) Receive Material -->
                 <a href="#" class="col-6 pe-2" id="landing_cmdReceiveMaterial" onclick="return landing_cmdReceiveMaterial();">
-                    <div class="card card-style  me-0 mb-3  pt-4">
+                    <div class="card card-style me-0 mb-3 pt-4">
                         <h1 class="center-text pt-4">
-                            <i data-feather="check-square" data-feather-line="1" data-feather-size="50" data-feather-color="green-dark" data-feather-bg="green-fade-light">
-                        </i>
+                            <i data-feather="check-square" data-feather-line="1" data-feather-size="50"
+                            data-feather-color="green-dark" data-feather-bg="green-fade-light"></i>
                         </h1>
                         <h4 class="color-theme font-600">Receive Material</h4>
-                        <p class="mt-n2 font-11 color-highlight">
-                            Material Receipt
-                        </p>
+                        <p class="mt-n2 font-11 color-highlight">Stock Inward</p>
                         <p class="font-10 opacity-30 mb-1">Tap to View</p>
                     </div>
                 </a>
+
+                <!-- 2) Material Issue -->
                 <a href="#" class="col-6 ps-2" id="landing_cmdMaterialIssue" onclick="return landing_cmdMaterialIssue();">
-                    <div class="card card-style ms-0 mb-3 pt-4 ">
+                    <div class="card card-style ms-0 mb-3 pt-4">
                         <h1 class="center-text pt-4">
-                            <i data-feather="file-text" data-feather-line="1" data-feather-size="50" data-feather-color="brown-dark" data-feather-bg="brown-fade-light">
-                        </i>
+                            <i data-feather="file-text" data-feather-line="1" data-feather-size="50"
+                            data-feather-color="brown-dark" data-feather-bg="brown-fade-light"></i>
                         </h1>
                         <h4 class="color-theme font-600">Material Issue</h4>
-                        <p class="mt-n2 font-11 color-highlight">
-                            Material Issue Details
-                        </p>
+                        <p class="mt-n2 font-11 color-highlight">Stock Outward</p>
+                        <p class="font-10 opacity-30 mb-1">Tap to View</p>
+                    </div>
+                </a>
+
+                <!-- 3) Lots -->
+                <a href="#" class="col-6 pe-2" id="landing_cmdLots" onclick="return landing_cmdLots();">
+                    <div class="card card-style me-0 mb-3 pt-4">
+                        <h1 class="center-text pt-4">
+                            <i data-feather="package" data-feather-line="1" data-feather-size="50"
+                            data-feather-color="orange-dark" data-feather-bg="orange-fade-light"></i>
+                        </h1>
+                        <h4 class="color-theme font-600">Lots</h4>
+                        <p class="mt-n2 font-11 color-highlight">Lot Management</p>
+                        <p class="font-10 opacity-30 mb-1">Tap to View</p>
+                    </div>
+                </a>
+
+                <!-- 4) Stock Return -->
+                <a href="#" class="col-6 ps-2" id="landing_cmdStockReturn" onclick="return landing_cmdStockReturn();">
+                    <div class="card card-style ms-0 mb-3 pt-4">
+                        <h1 class="center-text pt-4">
+                            <i data-feather="rotate-ccw" data-feather-line="1" data-feather-size="50"
+                               data-feather-color="teal-dark" data-feather-bg="teal-fade-light"></i>
+                        </h1>
+                        <h4 class="color-theme font-600">Stock Return</h4>
+                        <p class="mt-n2 font-11 color-highlight">Return Notes</p>
                         <p class="font-10 opacity-30 mb-1">Tap to View</p>
                     </div>
                 </a>
                 
-                <div class="col-3"></div>
-                <a href="#" class="col-6" onclick="return landing_cmdLogout();">
-                    <div class="card card-style mb-3 pt-4">
+
+                <!-- 5) Location Query -->
+                <a href="#" class="col-6 pe-2" id="landing_cmdLocationQuery" onclick="return landing_cmdLocationQuery();">
+                    <div class="card card-style me-0 mb-3 pt-4">
                         <h1 class="center-text pt-4">
-                            <i data-feather="log-out" data-feather-line="1" data-feather-size="50" data-feather-color="red-dark" data-feather-bg="red-fade-light">
-                        </i>
+                            <i data-feather="map-pin" data-feather-line="1" data-feather-size="50"
+                               data-feather-color="blue-dark" data-feather-bg="blue-fade-light"></i>
                         </h1>
-                        <h4 class="color-theme font-600">Logout</h4>
-                        <p class="mt-n2 font-11 color-highlight">
-                            Close JobNext Logistics
-                        </p>
+                        <h4 class="color-theme font-600">Location Query</h4>
+                        <p class="mt-n2 font-11 color-highlight">Find Lots by Location</p>
                         <p class="font-10 opacity-30 mb-1">Tap to View</p>
                     </div>
                 </a>
-                <div class="col-3"></div>
+
+                
+
+                <!-- 6) Logout -->
+                <a href="#" class="col-6 ps-2" id="landing_cmdLogout" onclick="return landing_cmdLogout();">
+                    <div class="card card-style ms-0 mb-3 pt-4">
+                        <h1 class="center-text pt-4">
+                            <i data-feather="log-out" data-feather-line="1" data-feather-size="50"
+                            data-feather-color="red-dark" data-feather-bg="red-fade-light"></i>
+                        </h1>
+                        <h4 class="color-theme font-600">Logout</h4>
+                        <p class="mt-n2 font-11 color-highlight">Close JobNext Logistics</p>
+                        <p class="font-10 opacity-30 mb-1">Tap to View</p>
+                    </div>
+                </a>
+
+
             </div>
+
+            
             <br>
             <br>
 
