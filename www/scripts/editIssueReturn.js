@@ -1,527 +1,582 @@
+// Edit Issue Return page script
+// Based on editIssueToProject.js template
+
+var currentIssueReturnId = null;
+var currentIssueReturnHeader = null;
+var currentIssueId = null;
+
 document.addEventListener("deviceready", onDeviceReady, false);
 
 function onDeviceReady() {
-    console.log(cordova.plugins.fileOpener2);
+    console.log("Device ready for editissuereturn");
 }
 
 $(document).ready(function() {
-    console.log("Edit issue return page ready!");
+    console.log("Edit Issue Return page ready!");
     
-    // Get URL parameters
+    // Try to get ID from URL first, then fallback to sessionStorage
     var queryString = window.location.search;
     var urlParams = new URLSearchParams(queryString);
-    var issueUIDStr = urlParams.get('issueuid');
+    var issueReturnId = urlParams.get('issuereturnid');
     
-    // Add null safety for session storage
-    var stockIssueReturnEdit = JSON.parse(sessionStorage.getItem("IssueReturnHdrForEdit") || "[]");
-    var stockIssueReturnDetailsForEdit = JSON.parse(sessionStorage.getItem("StockIssueReturnForEdit") || "[]");
+    // Fallback to sessionStorage if URL param is missing (server may strip querystring)
+    if (!issueReturnId) {
+        issueReturnId = sessionStorage.getItem("editIssueReturnId");
+        console.log("Got Issue Return ID from sessionStorage:", issueReturnId);
+    }
     
-    console.log("Issue Return Header:", stockIssueReturnEdit);
-    console.log("Issue UID:", issueUIDStr);
+    console.log("Issue Return ID:", issueReturnId);
     
-    // Check if we have the required data
-    if (!stockIssueReturnEdit || stockIssueReturnEdit.length === 0) {
-        console.error("Missing issue return header data");
-        $("#ErrorMessage").text("Missing required data. Please try again.");
-        var toastID = new bootstrap.Toast($("#ErrorDialog"));
-        toastID.show();
+    if (!issueReturnId) {
+        showError("Missing Issue Return ID. Please go back and try again.");
         return;
     }
     
-    var jobuid = stockIssueReturnEdit[0].job_uid;
+    // Clear from sessionStorage after reading
+    sessionStorage.removeItem("editIssueReturnId");
     
-    // Display ONLY the matching issue header, not all of them
-    if (stockIssueReturnEdit && stockIssueReturnEdit.length > 0) {
-        // Find the specific issue that matches the current issueuid
-        var matchingIssue = stockIssueReturnEdit.find(function(issue) {
-            return issue.issue_uid === issueUIDStr || issue.IssueUID === issueUIDStr || issue.IUID === issueUIDStr;
-        });
-
-        var hdr = matchingIssue || stockIssueReturnEdit[0];
-
-        // Render header
-        $('#IssueReturnHdrForEdit').append(convertStockIssueHdr(hdr));
-
-        // Store for Next Steps approval
-        window.__editReturn_issueCode = (hdr.issue_code || hdr.IssueCode || hdr.Code || "").toString();
-        window.__editReturn_issueId = parseInt((hdr.issue_id || hdr.IssueID || hdr.IssueId || "0").toString(), 10) || 0;
-
-    }
+    currentIssueReturnId = issueReturnId;
     
-    // Load and display issue details
-    loadIssueDetails(issueUIDStr, jobuid);
-
-    // --- NEW: Button wiring (delegated - jQuery Mobile safe)
-    $(document).off("vclick", "#btnScanLotForReturnEdit").on("vclick", "#btnScanLotForReturnEdit", function (e) {
+    // Load data
+    loadIssueReturnData(issueReturnId);
+    
+    // Button handlers
+    $(document).off("click", "#btnBackToReturnList").on("click", "#btnBackToReturnList", function(e) {
         e.preventDefault();
         e.stopPropagation();
-        editReturn_scanToSearch();
+        window.location.href = "stockreturn.html";
         return false;
     });
-
-    $(document).off("vclick", "#btnBackToIssueList").on("vclick", "#btnBackToIssueList", function (e) {
+    
+    $(document).off("click", "#btnRequestReturnApproval").on("click", "#btnRequestReturnApproval", function(e) {
         e.preventDefault();
-        window.location.href = "issuelist.html";
+        e.stopPropagation();
+        
+        if (!currentIssueReturnHeader) {
+            showError("Issue return details not loaded. Please refresh the page.");
+            return false;
+        }
+        
+        var issueReturnCode = currentIssueReturnHeader.issue_return_code;
+        var issueReturnId = currentIssueReturnHeader.issue_return_id;
+        
+        if (!issueReturnCode || !issueReturnId) {
+            showError("Issue return details missing.");
+            return false;
+        }
+        
+        requestReturnApproval(issueReturnCode, issueReturnId);
         return false;
     });
-
-    $(document).off("vclick", "#btnRequestIssueApproval").on("vclick", "#btnRequestIssueApproval", function (e) {
-        e.preventDefault();
-        editReturn_requestApproval();
-        return false;
-    });
-
 });
 
-function loadIssueDetails(issueUIDStr, jobuid) {
-    console.log("Loading issue details for:", issueUIDStr, jobuid);
-    
-    // Show loading indicator
+function loadIssueReturnData(issueReturnId) {
     $('body').addClass('busy');
     
-    // First get the issue details
-    getStockDetail(issueUIDStr)
-        .then(function() {
-            // Then get stock items for return
-            return getStockIssueForReturn(issueUIDStr, jobuid);
+    // First load header, then use issue_id from header to load issue note items
+    loadIssueReturnHeader(issueReturnId)
+        .then(function(headerData) {
+            // Load return details in parallel with issue note items
+            var promises = [loadIssueReturnDetails(issueReturnId)];
+            
+            // If we have issue_id from header, load issue note items
+            if (currentIssueReturnHeader && currentIssueReturnHeader.issue_id) {
+                currentIssueId = currentIssueReturnHeader.issue_id;
+                promises.push(loadIssueNoteItems(currentIssueId));
+            }
+            
+            return Promise.all(promises);
         })
-        .then(function() {
-            // Display the loaded data
-            displayLoadedData(issueUIDStr, jobuid);
+        .then(function(results) {
+            console.log("All data loaded successfully");
         })
         .catch(function(error) {
-            console.error("Error loading issue details:", error);
-            $("#ErrorMessage").text("Error loading issue information. Please try again.");
-            var toastID = new bootstrap.Toast($("#ErrorDialog"));
-            toastID.show();
+            console.error("Error loading data:", error);
+            showError("Error loading issue return data. Please try again.");
         })
         .finally(function() {
             $('body').removeClass('busy');
         });
 }
 
-function displayLoadedData(issueUIDStr, jobuid) {
-    // Clear existing content first
-    $('#IssueReturnDetailsForEdit').empty();
-    $('#ItemsForIssueReturnForEdit').empty();
-    
-    // Display issue details
-    var stockIssueReturnDetailsForEdit = JSON.parse(sessionStorage.getItem("IssueReturnDetailsForEdit") || "[]");
-    console.log("Issue Return Details:", stockIssueReturnDetailsForEdit);
-    
-    if (stockIssueReturnDetailsForEdit && stockIssueReturnDetailsForEdit.length > 0) {
-        stockIssueReturnDetailsForEdit.forEach(function(item) {
-            $('#IssueReturnDetailsForEdit').append(convertStockIssueDetailsForEdit(item));
-        });
-    } else {
-        $('#IssueReturnDetailsForEdit').append('<div class="text-center p-3 text-muted">No materials returned yet</div>');
-    }
-    
-    // Display stock items
-    var issueReturnForEdit = JSON.parse(sessionStorage.getItem("ItemsForIssueReturnForEdit") || "[]");
-    console.log("Items for Return:", issueReturnForEdit);
-    
-    if (issueReturnForEdit && issueReturnForEdit.length > 0) {
-        issueReturnForEdit.forEach(function(item) {
-            $('#ItemsForIssueReturnForEdit').append(convertStockItemsToProj(item, issueUIDStr, jobuid));
-        });
-        
-        // Update stock count
-        setTimeout(function() {
-            $("#stocklistCount").text(issueReturnForEdit.length);
-        }, 500);
-    } else {
-        $('#ItemsForIssueReturnForEdit').append('<div class="text-center p-3 text-muted">Loading stock items...</div>');
-        $("#stockCountForReturn").text("0");
-    }
-}
-
-function convertStockIssueDetailsForEdit(app) {
-    var issueDetailId = app.issue_detail_id;
-
-    var lotCode = (app.lot_code || app.lotCode || app.LotCode || "").toString().trim();
-    var lotLine = lotCode
-        ? ('<div class="font-11 opacity-70 mt-1">Lot: <span class="font-700">' + lotCode + '</span></div>')
-        : '';
-
-    var ls =
-        '<a class="list-group-item list-group-item-action flex-column align-items-start" ' +
-            'data-bs-toggle="collapse" href="#app_' + issueDetailId + '" role="button" aria-expanded="false" aria-controls="' + issueDetailId + '">' +
-
-            '<div class="d-flex w-100 justify-content-between align-items-start">' +
-                '<div class="pe-2">' +
-                    '<div class="font-14 font-700 mb-0">' + app.material_code + '</div>' +
-                    '<div class="font-12 opacity-70">' + app.material_description + '</div>' +
-                    lotLine +
-                '</div>' +
-                '<div class="text-end">' +
-                    '<div class="font-11 opacity-70">' + app.uom_code + '</div>' +
-                    '<div class="font-14 font-700">' + app.quantity + '</div>' +
-                '</div>' +
-            '</div>' +
-
-            // Delete button (big, inside card, doesn’t toggle collapse)
-            '<div class="mt-2">' +
-                '<a href="#" ' +
-                   'class="btn btn-xxs rounded-s text-uppercase font-900 shadow-s border-red-dark bg-red-light w-100" ' +
-                   'onclick="event.preventDefault(); event.stopPropagation(); return editReturn_deleteIssueDetail(' + issueDetailId + ');">' +
-                   'Delete Item <i class="fa fa-trash-alt ms-1"></i>' +
-                '</a>' +
-            '</div>' +
-
-        '</a>' +
-
-        '<div class="collapse" id="app_' + issueDetailId + '">' +
-            '<div class="card card-style">' +
-                '<div class="content">' +
-                    '<div class="row mb-0">' +
-                        '<div class="col-6"><p class="font-15 font-700 color-theme">Issue Date</p></div>' +
-                        '<div class="col-6"><p class="font-13 color-theme text-end">' + (app.issue_date || "") + '</p></div>' +
-                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
-                    '</div>' +
-                '</div>' +
-            '</div>' +
-        '</div>';
-
-    return ls;
-}
-
-
-function getStockDetail(issueuid) {
-    var auth = JSON.parse(sessionStorage.getItem("auth"));
-    var license = JSON.parse(sessionStorage.getItem("license")); 
-    var url = "https://" + license.serverroot + "/api/MobileProjectsGetIssueDetails";
-    
+function loadIssueReturnHeader(issueReturnId) {
     return new Promise(function(resolve, reject) {
+        var auth = JSON.parse(sessionStorage.getItem("auth"));
+        var license = JSON.parse(sessionStorage.getItem("license"));
+        
+        var url = "https://" + license.serverroot + "/api/MobileProjectsGetIssueReturnHeader";
+        
         $.ajax({
             type: "GET",
             url: url,
             data: {
-                "IssueUID": issueuid,
-                "UserID": auth.UserID, 
-                "Token": auth.Token
-            }
+                "UserID": auth.UserID,
+                "Token": auth.Token,
+                "IssueReturnID": issueReturnId
+            },
+            timeout: 30000
         }).done(function(data) {
-            console.log("Stock details loaded:", data);
-            sessionStorage.setItem("IssueReturnDetailsForEdit", JSON.stringify(data));
+            console.log("Issue Return Header loaded:", data);
+            
+            if (data && data.length > 0) {
+                currentIssueReturnHeader = data[0];
+                displayIssueReturnHeader(data[0]);
+            } else {
+                showError("Issue return not found.");
+            }
             resolve(data);
-        }).fail(function(data) {
-            console.log("Error loading stock details:", data);
-            $("#ErrorMessage1").text("Error loading stock details.");
-            var toastID = new bootstrap.Toast($("#ErrorDialog"));
-            toastID.show();
-            reject(data);
+        }).fail(function(xhr, status, error) {
+            console.error("Error loading header:", xhr, status, error);
+            reject(error);
         });
     });
 }
 
-function convertStockItemsToProj(app, issueuid, jobuid) {
-    var loc = (app.locationDesc || "").toString().trim();
-    var locBadge = loc ? '<span class="badge bg-secondary mt-1">' + loc + '</span>' : '';
+function loadIssueReturnDetails(issueReturnId) {
+    return new Promise(function(resolve, reject) {
+        var auth = JSON.parse(sessionStorage.getItem("auth"));
+        var license = JSON.parse(sessionStorage.getItem("license"));
+        
+        var url = "https://" + license.serverroot + "/api/MobileProjectsGetIssueReturnDetails";
+        
+        $.ajax({
+            type: "GET",
+            url: url,
+            data: {
+                "UserID": auth.UserID,
+                "Token": auth.Token,
+                "IssueReturnID": issueReturnId
+            },
+            timeout: 30000
+        }).done(function(data) {
+            console.log("Issue Return Details loaded:", data);
+            displayIssueReturnDetails(data);
+            resolve(data);
+        }).fail(function(xhr, status, error) {
+            console.error("Error loading details:", xhr, status, error);
+            reject(error);
+        });
+    });
+}
 
-    var ls =
-        '<a class="list-group-item list-group-item-action flex-column align-items-start" ' +
-            'data-bs-toggle="collapse" href="#app_' + app.lotId + '" role="button" aria-expanded="false" aria-controls="' + app.lotId + '">' +
-
-            // Row 1: Lot code (left) + UOM + Location (right)
-            '<div class="d-flex w-100 justify-content-between align-items-start">' +
-                '<h5 class="mb-1">' + app.lotCode + '</h5>' +
-                '<div class="text-end">' +
-                    '<div><small>' + app.uomCode + '</small></div>' +
-                    locBadge +
-                '</div>' +
-            '</div>' +
-
-            // Row 2: Material code
-            '<p class="mb-1">' + app.materialCode + '</p>' +
-
-            // Row 3: Material description
-            '<div class="d-flex w-100 justify-content-between">' +
-                '<small>' + app.materialDesc + '</small>' +
-            '</div>' +
-        '</a>' +
-
-        // Collapsible details
-        '<div class="collapse" id="app_' + app.lotId + '">' +
-            '<div class="card card-style">' +
-                '<div class="content">' +
-                    '<div class="row mb-0">' +
-
-                        '<div class="col-6"><p class="font-15 font-700 color-theme">Available Qty</p></div>' +
-                        '<div class="col-6"><p class="font-13 color-theme text-end">' + app.currentStock + '</p></div>' +
-
-                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
-
-                        '<div class="col-6"><p class="font-15 font-700 color-theme">Qty To Pick</p></div>' +
-                        '<div class="col-6">' +
-                            '<p class="font-15 font-700 color-theme text-end">' +
-                                '<input type="number" size="10" placeholder="0" min="0" max="' + app.currentStock + '" id="qty_to_pick_' + app.lotId + '">' +
-                            '</p>' +
-                        '</div>' +
-
-                        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
-
-                        '<div class="col-12">' +
-                            '<a href="#" id="mr_adding" ' +
-                               'onclick="saveIssueReturnForEdit(' + app.lotId + ',' + app.currentStock + ',\'' + issueuid + '\',\'' + jobuid + '\');" ' +
-                               'class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-light">Save</a>' +
-                        '</div>' +
-
-                    '</div>' +
-                '</div>' +
-            '</div>' +
+function displayIssueReturnHeader(header) {
+    var jobInfo = '';
+    if (header.job_code && header.JobName) {
+        jobInfo = header.job_code + ' - ' + header.JobName;
+    } else if (header.job_code) {
+        jobInfo = header.job_code;
+    } else if (header.JobName) {
+        jobInfo = header.JobName;
+    }
+    
+    var ls = '<div class="list-group-item flex-column align-items-start">' +
+        '<div class="d-flex w-100 justify-content-between">' +
+        '<h5 class="mb-1">' + (header.issue_return_code || 'N/A') + '</h5>' +
+        '</div>' +
+        '<div class="d-flex w-100">' +
+        '<small class="text-muted">' + (header.issue_return_date || '') + '</small>' +
+        '</div>' +
+        '<div class="d-flex w-100 mt-1">' +
+        '<p class="mb-1">Issue: ' + (header.issue_code || '') + '</p>' +
+        '</div>' +
+        (jobInfo ? '<div class="d-flex w-100"><small class="text-muted">' + jobInfo + '</small></div>' : '') +
+        (header.notes ? '<div class="d-flex w-100 mt-1"><small class="text-muted"><em>' + header.notes + '</em></small></div>' : '') +
         '</div>';
+    
+    $('#IssueReturnHeader').empty().append(ls);
+}
 
+function displayIssueReturnDetails(items) {
+    $('#IssueReturnItems').empty();
+    
+    if (!items || items.length === 0) {
+        $('#IssueReturnItems').append('<div class="text-center p-3 text-muted">No items in this return note</div>');
+        $('#issueReturnItemCount').text('0');
+        return;
+    }
+    
+    items.forEach(function(item) {
+        $('#IssueReturnItems').append(convertItemToCard(item));
+    });
+    
+    $('#issueReturnItemCount').text(items.length);
+}
+
+function convertItemToCard(item) {
+    var itemId = item.issue_return_id + '_' + (item.material_code || '').replace(/[^a-zA-Z0-9]/g, '');
+    // Get the detail ID for delete - try common property names
+    var detailId = item.issue_return_detail_id || item.IssueReturnDetailID || item.issue_return_id;
+    
+    var ls = '<a class="list-group-item list-group-item-action flex-column align-items-start" ' +
+        'data-bs-toggle="collapse" href="#item_' + itemId + '" role="button" aria-expanded="false">' +
+        
+        // Row 1: Material code and UOM
+        '<div class="d-flex w-100 justify-content-between">' +
+        '<h6 class="mb-1">' + (item.material_code || 'N/A') + '</h6>' +
+        '<small class="text-muted">' + (item.uom_code || '') + '</small>' +
+        '</div>' +
+        
+        // Row 2: Material description
+        '<div class="d-flex w-100">' +
+        '<small>' + (item.material_description || '') + '</small>' +
+        '</div>' +
+        
+        // Row 3: Quantities
+        '<div class="d-flex w-100 justify-content-between mt-1">' +
+        '<small class="text-muted">Return Qty: <strong>' + (item.ReturnQTY || '0') + '</strong></small>' +
+        '<small class="text-muted">Issue Qty: ' + (item.IssueQTY || '0') + '</small>' +
+        '</div>' +
+        
+        '</a>' +
+        
+        // Collapse section with details
+        '<div class="collapse" id="item_' + itemId + '">' +
+        '<div class="card card-body">' +
+        '<div class="row mb-0">' +
+        
+        '<div class="col-6"><p class="font-14 font-700 color-theme mb-1">Lot Code</p></div>' +
+        '<div class="col-6"><p class="font-13 color-theme mb-1">' + (item.OldLotCode || 'N/A') + '</p></div>' +
+        
+        '<div class="divider divider-margins w-100 mt-1 mb-1"></div>' +
+        
+        '<div class="col-6"><p class="font-14 font-700 color-theme mb-1">Return Quantity</p></div>' +
+        '<div class="col-6"><p class="font-13 color-theme mb-1">' + (item.ReturnQTY || '0') + ' ' + (item.uom_code || '') + '</p></div>' +
+        
+        '<div class="divider divider-margins w-100 mt-1 mb-1"></div>' +
+        
+        '<div class="col-6"><p class="font-14 font-700 color-theme mb-1">Original Issue Qty</p></div>' +
+        '<div class="col-6"><p class="font-13 color-theme mb-1">' + (item.IssueQTY || '0') + ' ' + (item.uom_code || '') + '</p></div>' +
+        
+        (item.OldExpiryDate ? 
+            '<div class="divider divider-margins w-100 mt-1 mb-1"></div>' +
+            '<div class="col-6"><p class="font-14 font-700 color-theme mb-1">Expiry Date</p></div>' +
+            '<div class="col-6"><p class="font-13 color-theme mb-1">' + item.OldExpiryDate + '</p></div>' 
+            : '') +
+        
+        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+        
+        // Delete button
+        '<div class="col-12">' +
+        '<a href="#" onclick="event.preventDefault(); event.stopPropagation(); deleteItemFromIssueReturn(' + detailId + '); return false;" ' +
+        'class="btn btn-xxs mb-2 rounded-s text-uppercase font-900 shadow-s border-red-dark bg-red-dark w-100">' +
+        '<i class="fa fa-trash me-1"></i> Delete</a>' +
+        '</div>' +
+        
+        '</div></div></div>';
+    
     return ls;
 }
 
-
-function saveIssueReturnForEdit(lotId, currentStock, issueuid, jobuid) {
-    var qtypicked = $("#qty_to_pick_"+lotId).val(); 
-    qtypicked = parseFloat(qtypicked);
-    
-    console.log("Saving return to vendor issue:", lotId, currentStock, issueuid, jobuid, qtypicked);
-    
-    if (!qtypicked || isNaN(qtypicked) || qtypicked <= 0 || qtypicked > currentStock) {
-        $("#ErrorMessage").text("Qty accepted should not be zero or empty. Qty to be picked up should be less than or equal to stock qty.");
-        var toastID = new bootstrap.Toast($("#ErrorDialog"));
-        toastID.show();
-        $('body').removeClass('busy');
-        return false;
-    } 
-    
+function requestReturnApproval(issueReturnCode, issueReturnId) {
+    console.log("Requesting approval for:", issueReturnCode, issueReturnId);
     $('body').addClass('busy');
     
-    var auth = JSON.parse(sessionStorage.getItem("auth"));
-    var license = JSON.parse(sessionStorage.getItem("license"));       
-    var url = "https://" + license.serverroot + "/api/MobileProjectsAddStockIssueToReturn";
-    
-    $.ajax({
-        type: "POST",
-        url: url,
-        data: {
-            "IssueUID": issueuid,
-            "JobUID": jobuid, 
-            "LotID": lotId,
-            "Quantity": qtypicked,
-            "UserID": auth.UserID, 
-            "Token": auth.Token
-        }
-    }).done(function(data) {
-        console.log("Return to vendor issue saved successfully:", data);
-        
-        // Clear the input field
-        $("#qty_to_pick_" + lotId).val('');
-        
-        // Refresh the data
-        loadIssueDetails(issueuid, jobuid);
-        
-        // Reload page after a short delay
-        setTimeout(function() {
-            window.location.href = "editIssueReturn.html?issueuid="+issueuid;
-        }, 1000);
-    }).fail(function(data) {
-        console.log("Error saving return issue:", data);
-        $("#ErrorMessage").text("Error saving stock issue. Please try again.");
-        var toastID = new bootstrap.Toast($("#ErrorDialog"));
-        toastID.show();
-    }).always(function() {
-        $('body').removeClass('busy');
-    });
-
-    return true;
-}
-
-function getStockIssueForReturn(issueuid, jobuid) {
     var auth = JSON.parse(sessionStorage.getItem("auth"));
     var license = JSON.parse(sessionStorage.getItem("license"));
-    var url = "https://" + license.serverroot + "/api/MobileProjectsGetStockItemsForProject";
     
-    return new Promise(function(resolve, reject) {
-        $.ajax({
-            type: "GET",
-            url: url,
-            data: {
-                "UserID": auth.UserID, 
-                "Token": auth.Token, 
-                "JobUID": jobuid,
-                "IssueUID": issueuid
-            }
-        }).done(function(data) {
-            console.log("Stock items for return loaded:", data.length, "items");
-            sessionStorage.setItem("ItemsForIssueReturnForEdit", JSON.stringify(data));
-            resolve(data);
-        }).fail(function(data) {
-            console.log("Error loading stock items:", data);
-            $("#ErrorMessage").text("Error loading stock items.");
-            var toastID = new bootstrap.Toast($("#ErrorDialog"));
-            toastID.show();
-            reject(data);
-        });
-    });
-}
-
-function convertStockIssueHdr(app) {
-    var ls =
-        '<a class="list-group-item list-group-item-action flex-column align-items-start" data-bs-toggle="collapse" href="#app_' + app.issue_id + '" role="button" aria-expanded="false" aria-controls="' + app.issue_id + '">' +
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<h5 class="mb-1">' + app.issue_code +'</h5>';
-        
-    if(app.approved_on == "" || !app.approved_on) {
-        ls = ls+ '<small><span class="badge bg-secondary">Created</span></small>';
-    } else {
-        ls = ls+ '<small><span class="badge bg-success">Approved</span></small>';   
-    }
+    var url = "https://" + license.serverroot + "/api/MobileProjectsCreateIssueReturnApprovalRequest";
     
-    ls = ls+'</div>'+       
-        '<div class="d-flex w-100 justify-content-between">' +
-        '<div><small>' + app.issue_date +'</small></div>' +
-        '</div></a>' +
-        '<div class="collapse" id="app_' + app.issue_id + '"><div class="card card-style"><div class="content"><div class="row mb-0">' +       
-        '<div class="col-6"><p class="font-15 font-700 color-theme">Job Code</p></div><div class="col-6"><p class="font-13 color-theme" >' + app.job_code + '</p></div>' +
-        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
-        '<div class="col-6"><p class="font-15 font-700 color-theme">Description</p></div><div class="col-6"><p class="font-13 color-theme">' + app.short_description + '</p></div>' +
-        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +          
-        '</div></div></div></div>';
-    return  ls;    
-}
-
-// Search functionality
-function searchMaterialForIssue() {
-    var value = $("#searchMaterialForIssue").val().toLowerCase();
-    $("#ItemsForIssueReturnForEdit").empty();
-    
-    var stockListStr = sessionStorage.getItem("ItemsForIssueReturnForEdit");
-    if (stockListStr) {
-        var aList = JSON.parse(stockListStr);
-        var queryString = window.location.search;
-        var urlParams = new URLSearchParams(queryString);
-        var issueUIDStr = urlParams.get('issueuid');
-        var stockIssueReturnEdit = JSON.parse(sessionStorage.getItem("IssueReturnHdrForEdit") || "[]");
-        var jobuid = stockIssueReturnEdit.length > 0 ? stockIssueReturnEdit[0].job_uid : '';
-
-        aList.forEach(function(k) {
-            if ((k.materialCode && k.materialCode.toLowerCase().indexOf(value) > -1) || 
-                (k.materialDesc && k.materialDesc.toLowerCase().indexOf(value) > -1) ||
-                (k.lotCode && k.lotCode.toLowerCase().indexOf(value) > -1) ||
-                (k.uomCode && k.uomCode.toLowerCase().indexOf(value) > -1)) {
-                $('#ItemsForIssueReturnForEdit').append(convertStockItemsToProj(k, issueUIDStr, jobuid));
-            }
-        });
-    }
-}
-
-// --- NEW: Scan Lot barcode -> populate search -> filter list
-async function editReturn_scanToSearch() {
-    try {
-        if (!window.jnQr || typeof window.jnQr.scanText !== "function") {
-            $("#ErrorMessage").text("QR scanner not available.");
-            new bootstrap.Toast($("#ErrorDialog")).show();
-            return;
-        }
-
-        const scannedText = await window.jnQr.scanText({ prompt: "Scan Lot barcode" });
-        const code = (scannedText || "").trim();
-        if (!code) return;
-
-        // Validate against preloaded list (optional but useful for better UX)
-        let all = [];
-        try { all = JSON.parse(sessionStorage.getItem("ItemsForIssueReturnForEdit") || "[]"); } catch (e) { all = []; }
-
-        const codeNorm = code.toUpperCase();
-        const match = Array.isArray(all) ? all.find(function (x) {
-            return (((x.lotCode || "") + "").trim().toUpperCase() === codeNorm);
-        }) : null;
-
-        if (!match) {
-            $("#ErrorMessage").text("Invalid Lot.");
-            new bootstrap.Toast($("#ErrorDialog")).show();
-            return;
-        }
-
-        $("#searchMaterialForIssue").val(code);
-        searchMaterialForIssue();
-
-    } catch (e) {
-        const msg = (e && e.code === "CANCELLED") ? "" : "Failed to scan barcode.";
-        if (msg) {
-            $("#ErrorMessage").text(msg);
-            new bootstrap.Toast($("#ErrorDialog")).show();
-        }
-    }
-}
-
-// --- NEW: Delete an issue detail line and reload
-function editReturn_deleteIssueDetail(issueDetailId) {
-    const auth = JSON.parse(sessionStorage.getItem("auth"));
-    const license = JSON.parse(sessionStorage.getItem("license"));
-
-    const queryString = window.location.search;
-    const urlParams = new URLSearchParams(queryString);
-    const issueuid = urlParams.get('issueuid');
-
-    if (!issueDetailId) {
-        $("#ErrorMessage").text("Issue detail id missing.");
-        new bootstrap.Toast($("#ErrorDialog")).show();
-        return false;
-    }
-
-    $('body').addClass('busy');
-
-    const url = "https://" + license.serverroot + "/api/MobileSCMDeleteIssueDetail";
-
     $.ajax({
         type: "POST",
         url: url,
         data: {
             "UserID": auth.UserID,
             "Token": auth.Token,
-            "IssueDetailID": issueDetailId
+            "Code": issueReturnCode,
+            "IssueReturnID": issueReturnId
         }
-    }).done(function () {
-        window.location.href = "editIssueReturn.html?issueuid=" + issueuid;
-    }).fail(function (err) {
-        console.log(err);
-        $("#ErrorMessage").text("Failed to delete item from issue note.");
-        new bootstrap.Toast($("#ErrorDialog")).show();
-    }).always(function () {
+    }).done(function(data) {
+        console.log("Approval request submitted:", data);
+        showSuccess("Approval request submitted successfully.");
+        // Go back to stock return list after a short delay
+        setTimeout(function() {
+            window.location.href = "stockreturn.html";
+        }, 1500);
+    }).fail(function(xhr, status, error) {
+        console.error("Error requesting approval:", xhr, status, error);
+        showError("Failed to submit approval request.");
+    }).always(function() {
         $('body').removeClass('busy');
     });
-
-    return false;
 }
 
-// --- NEW: Request approval (same behavior as other screens)
-function editReturn_requestApproval() {
-    const auth = JSON.parse(sessionStorage.getItem("auth"));
-    const license = JSON.parse(sessionStorage.getItem("license"));
+function showError(msg) {
+    $("#ErrorMessage").text(msg);
+    new bootstrap.Toast($("#ErrorDialog")).show();
+}
 
-    const issuecode = (window.__editReturn_issueCode || "").trim();
-    const issueid = parseInt(window.__editReturn_issueId || 0, 10) || 0;
+function showSuccess(msg) {
+    $("#SuccessMessage").text(msg);
+    new bootstrap.Toast($("#SuccessDialog")).show();
+}
 
-    if (!issuecode || !issueid) {
-        $("#ErrorMessage").text("Issue details missing (IssueCode/IssueID).");
-        new bootstrap.Toast($("#ErrorDialog")).show();
+// Load items from the original Issue Note that can be added to the return
+function loadIssueNoteItems(issueId) {
+    return new Promise(function(resolve, reject) {
+        var auth = JSON.parse(sessionStorage.getItem("auth"));
+        var license = JSON.parse(sessionStorage.getItem("license"));
+        
+        var url = "https://" + license.serverroot + "/api/MobileProjectsGetIssueDetails";
+        
+        $.ajax({
+            type: "GET",
+            url: url,
+            data: {
+                "UserID": auth.UserID,
+                "Token": auth.Token,
+                "IssueID": issueId
+            },
+            timeout: 30000
+        }).done(function(data) {
+            console.log("Issue Note Items loaded:", data);
+            displayIssueNoteItems(data);
+            resolve(data);
+        }).fail(function(xhr, status, error) {
+            console.error("Error loading issue note items:", xhr, status, error);
+            reject(error);
+        });
+    });
+}
+
+function displayIssueNoteItems(items) {
+    $('#IssueNoteItems').empty();
+    
+    if (!items || items.length === 0) {
+        $('#IssueNoteItems').append('<div class="text-center p-3 text-muted">No items available from the original issue note</div>');
+        return;
+    }
+    
+    items.forEach(function(item) {
+        $('#IssueNoteItems').append(convertIssueNoteItemToCard(item));
+    });
+}
+
+function convertIssueNoteItemToCard(item) {
+    var itemId = 'issue_' + item.issue_detail_id;
+    var balanceToReturn = parseFloat(item.BalanceToReturn || 0);
+    var returnQty = parseFloat(item.ReturnQty || 0);
+    var issueQty = parseFloat(item.quantity || 0);
+    var isFullyReturned = balanceToReturn <= 0;
+    
+    // If fully returned, don't make it expandable
+    if (isFullyReturned) {
+        var ls = '<div class="list-group-item flex-column align-items-start">' +
+            
+            // Row 1: Material code, UOM and RETURNED badge
+            '<div class="d-flex w-100 justify-content-between">' +
+            '<h6 class="mb-1">' + (item.material_code || 'N/A') + '</h6>' +
+            '<span class="badge bg-danger">RETURNED</span>' +
+            '</div>' +
+            
+            // Row 2: Material description
+            '<div class="d-flex w-100">' +
+            '<small>' + (item.material_description || '') + '</small>' +
+            '</div>' +
+            
+            // Row 3: Issued quantity and lot code
+            '<div class="d-flex w-100 justify-content-between mt-1">' +
+            '<small class="text-muted">Issued: ' + issueQty + ' ' + (item.uom_code || '') + '</small>' +
+            '<small class="text-muted">' + (item.lot_code || '') + '</small>' +
+            '</div>' +
+            
+            '</div>';
+        
+        return ls;
+    }
+    
+    // Item has balance to return - make it expandable
+    var ls = '<a class="list-group-item list-group-item-action flex-column align-items-start" ' +
+        'data-bs-toggle="collapse" href="#' + itemId + '" role="button" aria-expanded="false">' +
+        
+        // Row 1: Material code and UOM
+        '<div class="d-flex w-100 justify-content-between">' +
+        '<h6 class="mb-1">' + (item.material_code || 'N/A') + '</h6>' +
+        '<small class="text-muted">' + (item.uom_code || '') + '</small>' +
+        '</div>' +
+        
+        // Row 2: Material description
+        '<div class="d-flex w-100">' +
+        '<small>' + (item.material_description || '') + '</small>' +
+        '</div>' +
+        
+        // Row 3: Balance to return and lot code
+        '<div class="d-flex w-100 justify-content-between mt-1">' +
+        '<small class="text-muted">Can Return: <strong>' + balanceToReturn + '</strong></small>' +
+        '<small class="text-muted">' + (item.lot_code || '') + '</small>' +
+        '</div>' +
+        
+        '</a>' +
+        
+        // Collapse section with qty input and save button
+        '<div class="collapse" id="' + itemId + '">' +
+        '<div class="card card-body">' +
+        '<div class="row mb-0">' +
+        
+        '<div class="col-6"><p class="font-14 font-700 color-theme mb-1">Lot Code</p></div>' +
+        '<div class="col-6"><p class="font-13 color-theme mb-1">' + (item.lot_code || 'N/A') + '</p></div>' +
+        
+        '<div class="divider divider-margins w-100 mt-1 mb-1"></div>' +
+        
+        '<div class="col-6"><p class="font-14 font-700 color-theme mb-1">Issue Date</p></div>' +
+        '<div class="col-6"><p class="font-13 color-theme mb-1">' + (item.issue_date || '') + '</p></div>' +
+        
+        '<div class="divider divider-margins w-100 mt-1 mb-1"></div>' +
+        
+        // Issue Qty
+        '<div class="col-6"><p class="font-14 font-700 color-theme mb-1">Issue Qty</p></div>' +
+        '<div class="col-6"><p class="font-13 color-theme mb-1">' + issueQty + ' ' + (item.uom_code || '') + '</p></div>' +
+        
+        '<div class="divider divider-margins w-100 mt-1 mb-1"></div>' +
+        
+        // Return Qty (already returned)
+        '<div class="col-6"><p class="font-14 font-700 color-theme mb-1">Return Qty</p></div>' +
+        '<div class="col-6"><p class="font-13 color-theme mb-1">' + returnQty + ' ' + (item.uom_code || '') + '</p></div>' +
+        
+        '<div class="divider divider-margins w-100 mt-1 mb-1"></div>' +
+        
+        // Balance to Return
+        '<div class="col-6"><p class="font-14 font-700 color-theme mb-1">Balance to Return</p></div>' +
+        '<div class="col-6"><p class="font-13 color-theme mb-1"><strong>' + balanceToReturn + '</strong> ' + (item.uom_code || '') + '</p></div>' +
+        
+        '<div class="divider divider-margins w-100 mt-1 mb-1"></div>' +
+        
+        // Qty to return input
+        '<div class="col-6"><p class="font-14 font-700 color-theme mb-1">Qty to Return</p></div>' +
+        '<div class="col-6">' +
+        '<input type="number" class="form-control form-control-sm" id="qty_return_' + item.issue_detail_id + '" ' +
+        'placeholder="0" min="0" max="' + balanceToReturn + '" step="0.01">' +
+        '</div>' +
+        
+        '<div class="divider divider-margins w-100 mt-2 mb-2"></div>' +
+        
+        // Save button - pass balanceToReturn for validation
+        '<div class="col-12">' +
+        '<a href="#" onclick="event.preventDefault(); event.stopPropagation(); addItemToIssueReturn(' + item.issue_detail_id + ', ' + balanceToReturn + '); return false;" ' +
+        'class="btn btn-xxs mb-2 rounded-s text-uppercase font-900 shadow-s border-green-dark bg-green-light w-100">' +
+        '<i class="fa fa-plus me-1"></i> Add to Return</a>' +
+        '</div>' +
+        
+        '</div></div></div>';
+    
+    return ls;
+}
+
+function addItemToIssueReturn(issueDetailId, balanceToReturn) {
+    console.log("Adding item to issue return:", issueDetailId, "Balance:", balanceToReturn);
+    
+    var qtyInput = $('#qty_return_' + issueDetailId).val();
+    var qty = parseFloat(qtyInput);
+    
+    if (!qtyInput || isNaN(qty) || qty <= 0) {
+        showError("Please enter a valid quantity to return.");
         return false;
     }
-
+    
+    if (qty > parseFloat(balanceToReturn)) {
+        showError("Return quantity cannot exceed balance to return (" + balanceToReturn + ").");
+        return false;
+    }
+    
+    if (!currentIssueReturnHeader || !currentIssueReturnHeader.issue_return_uid) {
+        showError("Issue return details not loaded. Please refresh the page.");
+        return false;
+    }
+    
     $('body').addClass('busy');
-
-    const url = "https://" + license.serverroot + "/api/MobileProjectsCreateMaterialIssueApprovalRequest";
-
+    
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license"));
+    
+    var url = "https://" + license.serverroot + "/api/MobileProjectsAddItemToIssueReturn";
+    
     $.ajax({
         type: "POST",
         url: url,
-        data: { "Code": issuecode, "IssueID": issueid, "UserID": auth.UserID, "Token": auth.Token }
-    }).done(function () {
-        window.location.href = "issuelist.html";
-    }).fail(function (data) {
-        console.log(data);
-        $("#ErrorMessage").text("Unknown Error.");
-        new bootstrap.Toast($("#ErrorDialog")).show();
-    }).always(function () {
+        data: {
+            "UserID": auth.UserID,
+            "Token": auth.Token,
+            "IssueReturnUID": currentIssueReturnHeader.issue_return_uid,
+            "QTY": qty,
+            "IssueDetailID": issueDetailId
+        }
+    }).done(function(response) {
+        console.log("Item added to issue return:", response);
+        
+        // Clear the qty input
+        $('#qty_return_' + issueDetailId).val('');
+        
+        showSuccess("Item added to return note successfully.");
+        
+        // Reload data to refresh both lists
+        loadIssueReturnData(currentIssueReturnId);
+        
+    }).fail(function(xhr, status, error) {
+        console.error("Error adding item to issue return:", xhr, status, error);
+        
+        var msg = "Failed to add item to return note.";
+        try {
+            if (xhr && xhr.responseJSON) {
+                var rr = xhr.responseJSON;
+                if (Array.isArray(rr) && rr.length > 0) rr = rr[0];
+                msg = rr.message || rr.Message || msg;
+            }
+        } catch (e) {}
+        
+        showError(msg);
+    }).always(function() {
         $('body').removeClass('busy');
     });
+    
+    return false;
+}
 
+// Delete item from issue return
+function deleteItemFromIssueReturn(issueReturnDetailId) {
+    console.log("Deleting item from issue return:", issueReturnDetailId);
+    
+    if (!issueReturnDetailId) {
+        showError("Cannot delete: missing item ID.");
+        return false;
+    }
+    
+    $('body').addClass('busy');
+    
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license"));
+    
+    var url = "https://" + license.serverroot + "/api/MobileProjectsDeleteItemFromIssueReturn";
+    
+    $.ajax({
+        type: "POST",
+        url: url,
+        data: {
+            "UserID": auth.UserID,
+            "Token": auth.Token,
+            "IssueReturnDetailID": issueReturnDetailId
+        }
+    }).done(function(response) {
+        console.log("Item deleted from issue return:", response);
+        showSuccess("Item deleted successfully.");
+        
+        // Reload data to refresh both lists
+        loadIssueReturnData(currentIssueReturnId);
+        
+    }).fail(function(xhr, status, error) {
+        console.error("Error deleting item from issue return:", xhr, status, error);
+        
+        var msg = "Failed to delete item.";
+        try {
+            if (xhr && xhr.responseJSON) {
+                var rr = xhr.responseJSON;
+                if (Array.isArray(rr) && rr.length > 0) rr = rr[0];
+                msg = rr.message || rr.Message || msg;
+            }
+        } catch (e) {}
+        
+        showError(msg);
+    }).always(function() {
+        $('body').removeClass('busy');
+    });
+    
     return false;
 }

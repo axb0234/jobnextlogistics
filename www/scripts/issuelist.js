@@ -287,6 +287,7 @@ function convertIssueToList(app) {
                 <a href="#" onclick="downloadIssue('${app.issue_id}')" class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-blue-dark bg-blue-light" target="_blank">
                     Download <span class="fa fa-download"></span>
                 </a>
+                ${enableReturnButton(app)}
                 ${disableEdit(app)}
                 ${enableApproval(app)}
                 ${enableDeleteIssue(app)}
@@ -347,6 +348,95 @@ function enableDeleteIssue(app){
            'onclick="return deleteIssue(' + app.issue_id + ');" ' +
            'class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-red-dark bg-red-light">' +
            'Delete <span class="fa fa-trash-alt"></span></a>';
+}
+
+function enableReturnButton(app) {
+    // Show Return button ONLY for Approved issues
+    if (app.Status !== "Approved") return "";
+
+    return '<a href="#" ' +
+           'onclick="event.preventDefault(); event.stopPropagation(); createStockReturn(\'' + app.issue_uid + '\'); return false;" ' +
+           'class="btn btn-xxs mb-3 rounded-s text-uppercase font-900 shadow-s border-yellow-dark bg-yellow-light">' +
+           'Return <span class="fa fa-undo"></span></a>';
+}
+
+function createStockReturn(issueUid) {
+    console.log("Creating stock return for issue UID:", issueUid);
+    
+    if (!issueUid) {
+        $("#ErrorMessage").text("Issue UID is missing.");
+        new bootstrap.Toast($("#ErrorDialog")).show();
+        return false;
+    }
+    
+    $('body').addClass('busy');
+    
+    var auth = JSON.parse(sessionStorage.getItem("auth"));
+    var license = JSON.parse(sessionStorage.getItem("license"));
+    
+    var url = "https://" + license.serverroot + "/api/MobileProjectsAddStockIssueToReturn";
+    
+    $.ajax({
+        type: "POST",
+        url: url,
+        data: {
+            "UserID": auth.UserID,
+            "Token": auth.Token,
+            "IssueUID": issueUid
+        }
+    }).done(function(response) {
+        console.log("Create stock return response:", response);
+        
+        // Handle response - can be array or object
+        var result = response;
+        if (Array.isArray(response) && response.length > 0) {
+            result = response[0];
+        }
+        
+        // Check for error
+        var isError = parseInt(result.IsError || 0);
+        
+        if (isError === 1) {
+            // Show error message
+            var errorMsg = result.ErrorMsg || "Failed to create stock return.";
+            $("#ErrorMessage").text(errorMsg);
+            new bootstrap.Toast($("#ErrorDialog")).show();
+        } else {
+            // Success - redirect to edit issue return page
+            var issueReturnId = result.IssueReturnID;
+            
+            if (issueReturnId) {
+                // Store in sessionStorage (same pattern as editIssueReturn)
+                sessionStorage.setItem("editIssueReturnId", issueReturnId);
+                console.log("Stored IssueReturnID in sessionStorage:", issueReturnId);
+                
+                // Navigate to edit issue return page
+                window.location.href = "editissuereturn.html";
+            } else {
+                $("#ErrorMessage").text("Stock return created but no ID returned.");
+                new bootstrap.Toast($("#ErrorDialog")).show();
+            }
+        }
+        
+    }).fail(function(xhr, status, error) {
+        console.error("Error creating stock return:", xhr, status, error);
+        
+        var msg = "Failed to create stock return.";
+        try {
+            if (xhr && xhr.responseJSON) {
+                var rr = xhr.responseJSON;
+                if (Array.isArray(rr) && rr.length > 0) rr = rr[0];
+                msg = rr.ErrorMsg || rr.message || rr.Message || msg;
+            }
+        } catch (e) {}
+        
+        $("#ErrorMessage").text(msg);
+        new bootstrap.Toast($("#ErrorDialog")).show();
+    }).always(function() {
+        $('body').removeClass('busy');
+    });
+    
+    return false;
 }
 
 

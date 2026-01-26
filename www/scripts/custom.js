@@ -89,42 +89,53 @@ document.addEventListener('DOMContentLoaded', () => {
             var textValidator = /[A-Za-z]{2}[A-Za-z]*[ ]?[A-Za-z]*/;
 
             function valid(el) {
-                el.parentElement.querySelectorAll('.valid')[0].classList.remove('disabled');
-                el.parentElement.querySelectorAll('.invalid')[0].classList.add('disabled');
+                var validEl = el.parentElement.querySelectorAll('.valid')[0];
+                var invalidEl = el.parentElement.querySelectorAll('.invalid')[0];
+                if (validEl) validEl.classList.remove('disabled');
+                if (invalidEl) invalidEl.classList.add('disabled');
             }
 
             function invalid(el) {
-                el.parentElement.querySelectorAll('.valid')[0].classList.add('disabled');
-                el.parentElement.querySelectorAll('.invalid')[0].classList.remove('disabled');
+                var validEl = el.parentElement.querySelectorAll('.valid')[0];
+                var invalidEl = el.parentElement.querySelectorAll('.invalid')[0];
+                if (validEl) validEl.classList.add('disabled');
+                if (invalidEl) invalidEl.classList.remove('disabled');
             }
 
             function unfilled(el) {
-                el.parentElement.querySelectorAll('em')[0].classList.remove('disabled');
-                el.parentElement.querySelectorAll('.valid')[0].classList.add('disabled');
-                el.parentElement.querySelectorAll('.invalid')[0].classList.add('disabled');
+                var emEl = el.parentElement.querySelectorAll('em')[0];
+                var validEl = el.parentElement.querySelectorAll('.valid')[0];
+                var invalidEl = el.parentElement.querySelectorAll('.invalid')[0];
+                if (emEl) emEl.classList.remove('disabled');
+                if (validEl) validEl.classList.add('disabled');
+                if (invalidEl) invalidEl.classList.add('disabled');
             }
 
             var regularField = document.querySelectorAll('.input-style input:not([type="date"])')
             regularField.forEach(el => el.addEventListener('keyup', e => {
+                var emEl = el.parentElement.querySelector('em');
+                var validEl = el.parentElement.querySelectorAll('.valid')[0];
+                var invalidEl = el.parentElement.querySelectorAll('.invalid')[0];
                 if (!el.value == "") {
                     el.parentElement.classList.add('input-style-active');
-                    el.parentElement.querySelector('em').classList.add('disabled');
+                    if (emEl) emEl.classList.add('disabled');
                 } else {
-                    el.parentElement.querySelectorAll('.valid')[0].classList.add('disabled');
-                    el.parentElement.querySelectorAll('.invalid')[0].classList.add('disabled');
+                    if (validEl) validEl.classList.add('disabled');
+                    if (invalidEl) invalidEl.classList.add('disabled');
                     el.parentElement.classList.remove('input-style-active');
-                    el.parentElement.querySelector('em').classList.remove('disabled');
+                    if (emEl) emEl.classList.remove('disabled');
                 }
             }));
 
             var regularTextarea = document.querySelectorAll('.input-style textarea')
             regularTextarea.forEach(el => el.addEventListener('keyup', e => {
+                var emEl = el.parentElement.querySelector('em');
                 if (!el.value == "") {
                     el.parentElement.classList.add('input-style-active');
-                    el.parentElement.querySelector('em').classList.add('disabled');
+                    if (emEl) emEl.classList.add('disabled');
                 } else {
                     el.parentElement.classList.remove('input-style-active');
-                    el.parentElement.querySelector('em').classList.remove('disabled');
+                    if (emEl) emEl.classList.remove('disabled');
                 }
             }));
 
